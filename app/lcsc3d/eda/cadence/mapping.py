@@ -91,15 +91,8 @@ def _flip_symbol_y(body, pins):
             p.orientation = Orientation.UP
 
 
-def symbol(component, warnings):
-    """单部件符号；多单元明确拒绝，不拆成多个器件糊弄。"""
-    source = component.symbol
-    if source is None:
-        raise EdaError('官方库中没有可导出的符号', code='missing_domain', domain='symbol')
-    if len(source.units) != 1:
-        raise EdaError('Cadence 首版只支持单部件符号（此件有 %d 个单元）' % len(source.units),
-                       code='cadence_multi_unit', domain='symbol')
-    unit = source.units[0]
+def _unit(unit, warnings):
+    """把一个源单元（图元 + 引脚）翻成一块 Capture 图形。"""
     body, pins = [], []
     for item in unit.items:
         if isinstance(item, Pin):
@@ -143,14 +136,33 @@ def symbol(component, warnings):
                     body.append(BodyPolygon(points=pts, fill=0))
             else:
                 warnings.append('符号图元 %s 未导出' % (item.source_kind or item.kind))
-    if not pins:
-        raise EdaError('官方符号没有可导出的引脚', code='missing_pins', domain='symbol')
     _flip_symbol_y(body, pins)
+    return CadenceUnit(body=body, pins=pins)
+
+
+def symbol(component, warnings):
+    """每个源单元写成一个 Cadence unit（多单元 = 同一个 Package 下的 A/B/C/D 多个 LibPart）。
+
+    Capture 库里"多部件"就是「一个 Package 带多个 LibPart」，LibPart 名 = Package 名 + 字母，
+    见 Gate.olb 的 MC10102A..D、OPAmp.olb 的 LTC1442A/B。所以这里不再拒绝多单元。
+    """
+    source = component.symbol
+    if source is None:
+        raise EdaError('官方库中没有可导出的符号', code='missing_domain', domain='symbol')
+    units = []
+    for src_unit in source.units:
+        unit = _unit(src_unit, warnings)
+        if not unit.pins:
+            warnings.append('第 %d 单元没有引脚，已跳过' % src_unit.number)
+            continue
+        units.append(unit)
+    if not units:
+        raise EdaError('官方符号没有可导出的引脚', code='missing_pins', domain='symbol')
     ref = (source.reference or 'U?').rstrip('?') or 'U'
     return CadenceComponent(
         mpn=component.title or component.part,
         lcsc=component.part,
-        symbol=CadenceSymbol(units=[CadenceUnit(body=body, pins=pins)], ref_prefix=ref),
+        symbol=CadenceSymbol(units=units, ref_prefix=ref),
         footprint=None,
         description=component.description,
         package_name=component.footprint_name or component.part,

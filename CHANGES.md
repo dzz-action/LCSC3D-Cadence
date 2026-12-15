@@ -50,7 +50,7 @@ AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条�
 - 本体：矩形 / 折线 / 多边形 / 椭圆与弧线（弧线按短弦打散成折线），本体一律空心（Capture 的 `fillStyle=1`）
 - 引脚：编号、名称、电气类型、上/下/左/右四向，最近一次修正是**朝向翻转**（Capture 按 Y 向下绘制，源数据 Y 向上，整体翻 Y 后 pin1 才落到左上）
 - 属性：`PCB Footprint` 使用 `allegro_name()` 生成名，与封装文件名对齐
-- 多 unit：未支持（见 `KNOWN-ISSUES.md` CI-005）
+- 多 unit：一个器件一个 `Package`、每个 unit 一个 `LibPart`（名字加字母、`isHomogeneous=0`），与官方 `Gate.olb` / `OPAmp.olb` 的结构一致；已用真实 4 单元 FPGA 验证
 
 **封装（`.dra` / `.psm` / `.pad`，Allegro）**
 
@@ -89,6 +89,17 @@ AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条�
   `axlDBCreatePadStack` 返回 nil、`.pad` 不落盘、引脚引用不到 padstack，表现是整个焊盘消失
 - `writer_skill.py`：`axlDBCreatePadStack` 返回 nil 时打 `WARN: padstack ... failed`，不再静默当成功
 - 新增回归 `test_round_pad_normalised_from_ellipse`；实机验收见 `KNOWN-ISSUES.md` CI-001
+
+**CI-005 多 unit 符号整颗被拒（已修）**
+
+- `mapping.py`：删掉 `cadence_multi_unit` 拦截，每个源单元独立翻成一份 IR 单元；空单元跳过并给警告
+- `writer_olb.py`：`_package()` 拆成 `_package()` + `_libpart()`。多单元时一个 `Package` 下挂
+  `名字+A/B/C/D` 多个 `LibPart`、`isHomogeneous=0`；每个 `LibPart` 自带 `NormalView`、`SymbolBBox`
+  与只映射本单元的 `PhysicalPart`；用户属性只挂在 A 单元上
+- 结构依据：反导出 `Gate.olb`（`MC10102A..D`）与 `OPAmp.olb`（`LTC1442A/B`）逐字段核对，
+  `olb.xsd` 中没有 unit 字段，只能从真实库取证
+- 新增回归 `test_multi_unit_symbol_written_as_lettered_libparts`、`test_single_unit_symbol_keeps_plain_name`
+  （删除原先断言"多单元必须被拒"的用例）；实机验收见 `KNOWN-ISSUES.md` CI-005
 
 ## 七、环境与版本要求
 

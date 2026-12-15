@@ -56,15 +56,48 @@ class CadenceTargetTest(unittest.TestCase):
         self.assertGreater(len(symbol.payload), 2048)
         self.assertEqual(symbol.parts, ('C8734',))
 
-    def test_unsupported_units_rejected(self):
+    def test_multi_unit_symbol_written_as_lettered_libparts(self):
+        # CI-005：FPGA 在立创按 bank 拆成 4 个 unit。Capture 库里的"多部件"就是
+        # 「一个 Package 带多个 LibPart」，LibPart 名 = 器件名 + 字母、isHomogeneous=0，
+        # 样本见 Gate.olb 的 MC10102A..D 与 OPAmp.olb 的 LTC1442A/B。
+        import types
+        from lcsc3d.eda import eda_ir
+        from lcsc3d.eda.cadence import writer_olb
+
+        def one_unit(number):
+            return eda_ir.SymbolUnit(number=number, items=(
+                eda_ir.Pin(number=str(number), name='P%d' % number,
+                           body=eda_ir.Point(x=0, y=0),
+                           connection=eda_ir.Point(x=-2.54, y=0)),
+            ))
+
+        symbol = eda_ir.Symbol(name='MU', reference='U?',
+                               units=(one_unit(1), one_unit(2)))
+        stub = types.SimpleNamespace(mpn='MU', part='C000000', title='MU',
+                                     description='', footprint_name='', symbol=symbol)
+        comp = mapping.symbol(stub, [])
+        self.assertEqual(len(comp.symbol.units), 2)
+        root = writer_olb.build_lib([comp], 'MU').getroot()
+        packages = root.findall('Package')
+        self.assertEqual(len(packages), 1)
+        pkg = packages[0]
+        self.assertEqual(pkg.find('Defn').get('isHomogeneous'), '0')
+        libparts = pkg.findall('LibPart')
+        self.assertEqual([lp.find('Defn').get('CellName') for lp in libparts],
+                         ['MU_C000000A', 'MU_C000000B'])
+        # 每个 unit 只装自己的图形与引脚，PhysicalPart 也只映射本单元
+        for lp in libparts:
+            self.assertEqual(len(lp.find('NormalView').findall('SymbolPinScalar')), 1)
+            self.assertEqual(len(lp.find('PhysicalPart').findall('PinNumber')), 1)
+
+    def test_single_unit_symbol_keeps_plain_name(self):
+        # 单单元必须保持原样：Package 名即 LibPart 名、isHomogeneous=1，不能多出字母后缀
+        from lcsc3d.eda.cadence.writer_olb import build_lib
         component = load('C8734')
-        unit = component.symbol.units[0]
-        broken = component.__class__(**{**component.__dict__,
-                                        'symbol': component.symbol.__class__(
-                                            **{**component.symbol.__dict__, 'units': (unit, unit)})})
-        artifacts, errors = build_library([broken], {'C8734': ('CADENCE_SYMBOL',)}, 'LCSC3D')
-        self.assertEqual(artifacts, [])
-        self.assertIn('单部件', errors[('C8734', 'CADENCE_SYMBOL')])
+        root = build_lib([mapping.symbol(component, [])], 'SU').getroot()
+        pkg = root.find('Package')
+        self.assertEqual(pkg.find('Defn').get('isHomogeneous'), '1')
+        self.assertEqual(len(pkg.findall('LibPart')), 1)
 
     def test_warnings_are_silent_for_drawable_graphics(self):
         # C20197 的符号是折线画的：折线现在会写成 <Polyline> 落进 .olb，

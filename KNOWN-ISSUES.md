@@ -13,7 +13,7 @@
 | CI-002 | P0 | 异形焊盘（多边形焊盘、带凸耳的散热盘）退化为矩形 | 封装侧，带异形 PAD 的器件 | 已定位待复现 |
 | CI-003 | P1 | 八角焊盘按矩形导出 | 封装侧 | 已接受（有告警） |
 | CI-004 | P1 | 封装内的过孔（Via）不导出 | 封装侧 | 待修 |
-| CI-005 | P1 | 多 unit 符号的器件整颗拒绝导出 | 符号侧 | 待修 |
+| CI-005 | P1 | 多 unit 符号的器件整颗拒绝导出 | 符号侧 | 已修复（v0.2） |
 | CI-006 | P1 | 3D 模型只能手工在 Allegro 里关联 | 封装侧 | 待做 |
 | CI-007 | P2 | 非顶层焊盘不导出 | 封装侧 | 已接受（有告警） |
 | CI-008 | P2 | 引脚编号文字不做自动避让，长编号会压住焊盘/相邻引脚名 | 封装侧观感 | 已接受 |
@@ -107,10 +107,31 @@ smd_e50x30.pad  → CIRCLE: False  RECTANGLE: True
 
 `mapping.py:198-199`：`Via` 只写一条告警 `封装过孔未导出`。带散热过孔阵列的功率封装会缺失过孔。
 
-## CI-005 多 unit 符号整颗拒绝导出
+## CI-005 多 unit 符号整颗拒绝导出（已修复）
 
-含多个 unit 的器件（例如双运放）当前在 `cadence_target.py` 直接拒绝，整颗器件导不出。
-需要 `writer_olb.py` 支持多个 `<Part>` / unit 拆分，并在 `mapping.py` 里保留 unit 归属。
+**现象**：含多个 unit 的器件（FPGA 按 bank 拆成 4 个 unit、双运放等）导出时 `.olb` 直接失败，
+日志是 `download.cadence_failed` + `"symbol_units": 4`，整包状态变"部分完成"，只有符号库缺，
+封装和 STEP 正常。
+
+**根因**：`mapping.py` 里有一条显式拦截（`code='cadence_multi_unit'`）。
+
+**Capture 里的多 unit 到底长什么样**：查了 `Gate.olb`（581 个 Package）、`OPAmp.olb`（723 个）
+的官方库，规律是——
+
+* 一个器件 = 一个 `<Package>`，`Defn` 上 `isHomogeneous="0"`（单单元才是 `1`）；
+* 每个 unit = 一个 `<LibPart>`，`CellName` = Package 名 + 字母（`MC10102` → `MC10102A/B/C/D`）；
+* 每个 unit 自带 `NormalView`（自己的图形、引脚、`SymbolBBox`）和自己的 `PhysicalPart`
+  （只映射本单元的引脚）。
+
+`olb.xsd` 里没有任何 "unit / section / partition" 字段，所以这条结构只能从真实库里反推，
+`XMATIC_OLB2XML` 是唯一的取证手段。
+
+**改法**：`mapping.symbol()` 不再拒绝，逐个 unit 产出 IR 单元；`writer_olb._package()` 改成
+一个 Package 挂 N 个 LibPart（名字加字母、`isHomogeneous=0`），用户属性只挂在第一个单元上。
+
+**验收**：4 单元合成件 `CHK-MU4` 编译成 `.olb` 再反导出，回来是 1 个 Package / 4 个 LibPart A–D，
+`isHomogeneous=0`，每单元引脚与 `PhysicalPart` 一一对应；真实器件 `C5373549`
+（`PGL25G-6IMBG324`，BGA-324）出库后 4 单元共 324 脚（54/116/59/95），与封装脚数一致。
 
 ## CI-006 3D 模型只能手工关联
 

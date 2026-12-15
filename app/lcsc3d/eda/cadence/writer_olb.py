@@ -86,7 +86,7 @@ def _pin_outward(pin: Pin) -> Point:
     return Point(pin.x, pin.y - pin.length)
 
 
-def _extent(comp: Component, include_pins: bool = False):
+def _extent(units, include_pins: bool = False):
     """算 SymbolBBox 所需的四边（mm）。
 
     默认 False：只按本体图形算。Capture 用 SymbolBBox 判定引脚名/编号该摆在本体内侧
@@ -96,7 +96,7 @@ def _extent(comp: Component, include_pins: bool = False):
     """
     xs: List[float] = []
     ys: List[float] = []
-    for unit in comp.symbol.units:
+    for unit in units:
         for g in unit.body:
             if isinstance(g, (BodyRect, BodyEllipse)):
                 xs += [g.x1, g.x2]
@@ -177,43 +177,48 @@ def _pin(view, pin: Pin, position: int) -> None:
     _flag(e, 'IsNumberVisible', True)
 
 
-def _package(lib: ET.Element, comp: Component, bbox_pins: bool = False) -> None:
-    name = comp.xml_package_name()
-    footprint = allegro_name(
-        comp.footprint.name if comp.footprint else comp.package_name)
+def _unit_cell_name(name: str, index: int, total: int) -> str:
+    """LibPart 名：单单元就是 Package 名；多单元按官方库的写法加字母（MC10102A/B/C/D）。"""
+    if total <= 1:
+        return name
+    if index < 26:
+        return f'{name}{chr(ord("A") + index)}'
+    return f'{name}_U{index + 1}'
 
-    pkg = ET.SubElement(lib, 'Package')
-    _bare(pkg, alphabeticNumbering=1, isHomogeneous=1, name=name,
-          pcbFootprint=footprint or '', pcbLib='', refdesPrefix=comp.symbol.ref_prefix,
-          timestamp=0, timezone=0)
+
+def _libpart(pkg: ET.Element, comp: Component, unit, cell_name: str,
+             bbox_pins: bool, carry_props: bool) -> None:
+    """一个 unit 一个 LibPart：自己的图形、引脚、BBox 与 PhysicalPart 引脚映射。"""
     libpart = ET.SubElement(pkg, 'LibPart')
-    _bare(libpart, CellName=name)
+    _bare(libpart, CellName=cell_name)
     view = ET.SubElement(libpart, 'NormalView')
     _bare(view, suffix='.Normal')
 
-    x1, y1, x2, y2 = _extent(comp, include_pins=bbox_pins)
+    x1, y1, x2, y2 = _extent([unit], include_pins=bbox_pins)
     _display_prop(view, 'Part Reference', x1, y1 - 10)
     _display_prop(view, 'Value', x1, y2 + 10)
 
-    if comp.value:
-        _defn(view, 'SymbolUserProp', name='Value', val=comp.value)
-    if comp.manufacturer:
-        _defn(view, 'SymbolUserProp', name='Manufacturer', val=comp.manufacturer)
-    if comp.mpn:
-        _defn(view, 'SymbolUserProp', name='MPN', val=comp.mpn)
-    if comp.lcsc:
-        _defn(view, 'SymbolUserProp', name='LCSC Part', val=comp.lcsc)
-    if comp.datasheet:
-        _defn(view, 'SymbolUserProp', name='Datasheet', val=comp.datasheet)
-    if comp.description:
-        _defn(view, 'SymbolUserProp', name='Description', val=comp.description)
+    # 用户属性挂在第一个单元上即可（Capture 里它们是整个器件的属性，不是单元属性）。
+    if carry_props:
+        if comp.value:
+            _defn(view, 'SymbolUserProp', name='Value', val=comp.value)
+        if comp.manufacturer:
+            _defn(view, 'SymbolUserProp', name='Manufacturer', val=comp.manufacturer)
+        if comp.mpn:
+            _defn(view, 'SymbolUserProp', name='MPN', val=comp.mpn)
+        if comp.lcsc:
+            _defn(view, 'SymbolUserProp', name='LCSC Part', val=comp.lcsc)
+        if comp.datasheet:
+            _defn(view, 'SymbolUserProp', name='Datasheet', val=comp.datasheet)
+        if comp.description:
+            _defn(view, 'SymbolUserProp', name='Description', val=comp.description)
 
     _defn(view, 'SymbolColor', val=48)
     _defn(view, 'SymbolBBox', x1=_u(x1), y1=_u(y1), x2=_u(x2), y2=_u(y2))
     _defn(view, 'IsPinNumbersVisible', val=1 if comp.symbol.pin_numbers_visible else 0)
     # 全部引脚都没有名字时关掉名字显示：Capture 会把空名字自动命名成 $PIN0/$PIN1，
     # 开着显示就会在符号上漏出这些占位名（实测于 17.4）。
-    has_names = any(p.name for u in comp.symbol.units for p in u.pins)
+    has_names = any(p.name for p in unit.pins)
     _defn(view, 'IsPinNamesRotated', val=1)
     _defn(view, 'IsPinNamesVisible',
           val=1 if (comp.symbol.pin_names_visible and has_names) else 0)
@@ -223,21 +228,40 @@ def _package(lib: ET.Element, comp: Component, bbox_pins: bool = False) -> None:
     _defn(view, 'PartValue', name=comp.value or comp.mpn)
     _defn(view, 'Reference', name=comp.symbol.ref_prefix)
 
-    pos = 0
-    for unit in comp.symbol.units:
-        for g in unit.body:
-            _graphic(view, g)
-        for p in unit.pins:
-            _pin(view, p, pos)
-            pos += 1
+    for g in unit.body:
+        _graphic(view, g)
+    for pos, p in enumerate(unit.pins):
+        _pin(view, p, pos)
 
+    # PhysicalPart 只映射本单元的引脚，position 与上面 SymbolPinScalar 的 position 一一对应。
     phys = ET.SubElement(libpart, 'PhysicalPart')
     ET.SubElement(phys, 'Defn')
-    idx = 0
-    for unit in comp.symbol.units:
-        for p in unit.pins:
-            _defn(phys, 'PinNumber', number=p.number, position=idx)
-            idx += 1
+    for idx, p in enumerate(unit.pins):
+        _defn(phys, 'PinNumber', number=p.number, position=idx)
+
+
+def _package(lib: ET.Element, comp: Component, bbox_pins: bool = False) -> None:
+    """一个器件一个 Package；单单元一个 LibPart，多单元拆成 A/B/C/D 多个 LibPart。
+
+    Capture 库里的"多部件/多 unit"就是这种结构：Package 名是器件名，各 LibPart 名 =
+    器件名 + 字母，isHomogeneous=0（单单元时为 1）。样本见 Gate.olb 的 MC10102 与
+    OPAmp.olb 的 LTC1442。
+    """
+    name = comp.xml_package_name()
+    footprint = allegro_name(
+        comp.footprint.name if comp.footprint else comp.package_name)
+    units = comp.symbol.units
+    multi = len(units) > 1
+
+    pkg = ET.SubElement(lib, 'Package')
+    _bare(pkg, alphabeticNumbering=1, isHomogeneous=0 if multi else 1, name=name,
+          pcbFootprint=footprint or '', pcbLib='', refdesPrefix=comp.symbol.ref_prefix,
+          timestamp=0, timezone=0)
+    for index, unit in enumerate(units):
+        _libpart(pkg, comp, unit,
+                 _unit_cell_name(name, index, len(units)),
+                 bbox_pins=bbox_pins,
+                 carry_props=(index == 0))
 
 
 def build_lib(components: List[Component], lib_name: str = 'Lib',
