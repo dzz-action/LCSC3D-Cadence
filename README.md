@@ -12,6 +12,7 @@
 > 在原有 AD / KiCad 导出之外，新增第三条目标：**OrCAD Capture 符号库（`.olb`）** 与 **Allegro 封装（`.dra` / `.psm` / `.pad`）**。
 >
 > - 上游：[Travelerrrrrr/LCSC3D](https://github.com/Travelerrrrrr/LCSC3D) 基线 **v2.5.1**，许可 **AGPL-3.0**（本分支继承，见 `LICENSE` 与 `NOTICE`）
+> - **环境要求：Cadence SPB 17.4**（OrCAD Capture + Allegro，实测于 17.4 **S039**）；17.2 / 16.6 / 23.1 均**未验证**，不保证可用
 > - 改了什么：[`CHANGES.md`](CHANGES.md) —— 新增 17 个文件、修改 3 个文件，AD / KiCad 路径未动
 > - 还缺什么：[`KNOWN-ISSUES.md`](KNOWN-ISSUES.md) —— 圆形焊盘变方形、异形焊盘退化等
 > - Cadence 上手：[`docs/Cadence-快速上手.md`](docs/Cadence-快速上手.md)

@@ -2,6 +2,15 @@
 
 本文是 Cadence 目标的实机流程。命令里的路径请替换成自己的目录，文中用 `<工作目录>` 指代。
 
+## 前提
+
+- **Cadence SPB 17.4**（OrCAD Capture + Allegro 都要装），实测版本 **17.4 S039**。
+  17.2 / 16.6 / 23.1 **未验证**：符号用的是 Capture Library XML 17.4 格式，封装用的是 17.4 的 SKILL 接口。
+- 默认安装路径 `C:\Cadence\SPB_17.4`。装在其它位置或别的版本目录时，设环境变量：
+  - `SPB_ROOT` —— 符号编译用（`tclsh.exe` + `XMATIC_XML2OLB`）
+  - `CDSROOT` 或 `CDS_HOME` —— 封装编译用（`allegro.exe`）
+- 不需要安装 Altium Designer 或 KiCad。导出 Cadence 时两者都不参与。
+
 ## 产物是什么
 
 | 目标 | 产物 | 用途 |

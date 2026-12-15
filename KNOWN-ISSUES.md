@@ -18,6 +18,7 @@
 | CI-007 | P2 | 非顶层焊盘不导出 | 封装侧 | 已接受（有告警） |
 | CI-008 | P2 | 引脚编号文字不做自动避让，长编号会压住焊盘/相邻引脚名 | 封装侧观感 | 已接受 |
 | CI-009 | P2 | Capture → 网表 → Allegro 导入的端到端流程未跑通验证 | 全链路 | 待验证 |
+| CI-010 | P1 | 只在 Cadence SPB 17.4 S039 上验证过，其它版本未测 | 全部 | 已知边界 |
 
 ---
 
@@ -108,3 +109,20 @@ Cadence 侧 STEP 不是按文件名自动匹配，而是“映射记录挂在 sy
 符号（`.olb`）与封装（`.dra/.psm/.pad`）分别验证过，但
 “Capture 里 Add Library → 放件 → 核对 `PCB Footprint` 属性 → 出网表 → Allegro 导入”这条完整链路尚未跑通。
 封装的 `PCB Footprint` 属性名与 `allegro_name()` 生成名一致（点替换为 `P`），理论上可匹配，但缺实测记录。
+
+## CI-010 版本适配范围只有 17.4
+
+**支持范围**：Cadence SPB **17.4**，实测于 **17.4 S039**。
+
+**未验证**：17.2、16.6、23.1。原因是两条链路都绑了具体版本：
+
+- 符号：导出的 XML 是 **Capture Library XML 17.4** 格式，经 `<SPB>\tools\bin\tclsh.exe` 调用
+  `XMATIC_XML2OLB` 编译。16.6 的 XML 结构与编译器不同，大概率直接编译失败。
+- 封装：SKILL 用到 `axlOpenDesignForBatch`、`axlRenameDesign`、`axlCompileSymbol`、
+  `axlDBCreatePadStack` 等接口，17.4 与更早版本的行为已有差异（例如 `axlDBCreatePadStack`
+  的图形约束），未逐版本核对。
+
+**安装路径**：默认 `C:\Cadence\SPB_17.4`，可用 `SPB_ROOT`（符号）、`CDSROOT` / `CDS_HOME`（封装）覆盖。
+
+**补版本需要做的事**：找一个目标版本的安装，跑 `tests/check_cadence_compile.py` 与
+`tests/test_cadence_target.py`，把差异记回本文件。

@@ -79,7 +79,29 @@ AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条�
 9. 模板 `.dra` 必须复制到工作目录再用，直接用被 GUI 占用的 `.dra` 会 `Failed to open design since it is locked`
 10. Capture 的 `Place Part → Add Library` 按钮是自绘控件，无法用 UI 自动化点；`axlDBCreateSymbol` 只接受 refdes，无法凭空建件
 
-## 六、未包含在仓库里的东西
+## 六、环境与版本要求
+
+| 依赖 | 要求 | 说明 |
+| --- | --- | --- |
+| Cadence SPB（OrCAD Capture + Allegro） | **17.4** | 实测版本 **17.4 S039**。本分支导出的符号库用的是 **Capture Library XML 17.4** 格式，封装用的是 17.4 的 Allegro SKILL 接口 |
+| 未验证版本 | 16.6 / 17.2 / 23.1 | 16.6 的 Capture XML 格式不同，17.4 之前的 SKILL API（`axlOpenDesignForBatch`、`axlCompileSymbol` 等）子集也不一样，**不保证可用**，未做任何适配 |
+| Python | 3.11+ | 只有源码运行需要；上游的 `LCSC3D.exe` 打包版不需要 |
+| 操作系统 | Windows 10 / 11 x64 | 与上游一致 |
+
+**SPB 安装路径的解析顺序**（代码里的唯一硬编码点都在这里）：
+
+1. 环境变量 `SPB_ROOT`（`olb_import.py`）或 `CDSROOT` / `CDS_HOME`（`allegro_batch.py`）
+2. 兜底默认值 `C:\Cadence\SPB_17.4`（`allegro_batch.py:38`、`olb_import.py:18`）
+
+所以装在别的盘或别的版本目录时，设这两个变量即可，不必改代码。
+
+**具体用到哪些可执行程序与组件**：
+
+- 符号：`<SPB>\tools\bin\tclsh.exe` + `orDb_Dll_Tcl64.dll`，调用 Capture 自带的 `XMATIC_XML2OLB`（XML → `.olb`），**不启动 Capture GUI**
+- 封装：`<SPB>\tools\bin\allegro.exe -nograph -s <script.scr>`，脚本里 `skill load` 一次生成 `.dra` / `.psm` / `.pad`
+- 3D：Allegro 的 `Setup → Step Package Mapping`（手工，见 KNOWN-ISSUES CI-006）
+
+## 七、未包含在仓库里的东西
 
 - 生成的库文件与中间产物（`out/`、`_chk*/`）
 - 本地 Python 环境（`.venv/`）
