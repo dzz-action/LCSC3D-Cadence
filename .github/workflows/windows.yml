@@ -1,0 +1,185 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: '1'
+  # Hosted Windows runners use a virtual GPU that Chromium blocklists.
+  QTWEBENGINE_CHROMIUM_FLAGS: '--ignore-gpu-blocklist'
+
+jobs:
+  unit-tests:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            app/requirements.txt
+            app/requirements-test.txt
+      - name: Classify change scope
+        id: scope
+        continue-on-error: true
+        run: python scripts/ci_docs_only.py --event "${{ github.event_name }}" --github-output $env:GITHUB_OUTPUT
+      - name: Source ZIP preflight
+        timeout-minutes: 2
+        run: |
+          python scripts/package_source.py --output-dir work/source-preflight
+          if ($LASTEXITCODE -ne 0) { throw 'Source ZIP preflight failed' }
+          python scripts/verify_release_assets.py --source-only --directory work/source-preflight --commit $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'Source ZIP preflight failed' }
+      - name: Install dependencies
+        if: steps.scope.outputs.docs_only != 'true'
+        run: python -m pip install -r app/requirements-test.txt
+      - name: Run Material UI preflight
+        if: steps.scope.outputs.docs_only != 'true'
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $verification = Join-Path $pwd 'work/material-preflight'
+          New-Item -ItemType Directory -Force $verification | Out-Null
+          Copy-Item -Recurse app/tests/fixtures (Join-Path $verification 'fixtures')
+          $env:LOCALAPPDATA = Join-Path $verification 'LocalAppData'
+          python app/main.py --self-test-material $verification 2>&1 | Tee-Object -FilePath (Join-Path $verification 'stdout.log')
+          if ($LASTEXITCODE -ne 0) { throw 'Material UI preflight failed' }
+          $report = Get-Content (Join-Path $verification 'material-verification.json') -Raw | ConvertFrom-Json
+          if (-not $report.success) { throw 'Material UI verification failed' }
+      - name: Run regression tests
+        if: steps.scope.outputs.docs_only != 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force work | Out-Null
+          $env:LOCALAPPDATA = Join-Path $pwd 'work/unit-profile'
+          $env:TEMP = Join-Path $env:LOCALAPPDATA 'LCSC3D/temp'
+          $env:TMP = $env:TEMP
+          New-Item -ItemType Directory -Force $env:TEMP | Out-Null
+          python -m unittest discover -s app/tests -v 2>&1 | Tee-Object -FilePath work/unit-tests.log
+          if ($LASTEXITCODE -ne 0) { throw 'Regression tests failed' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.scope.outputs.docs_only != 'true'
+        with:
+          name: LCSC3D-unit-verification
+          path: |
+            work/unit-tests.log
+            work/material-preflight/*.json
+            work/material-preflight/*.png
+            work/material-preflight/*.log
+            work/material-preflight/logs/*.log
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 14 || 90 }}
+      - name: Docs-only summary
+        if: steps.scope.outputs.docs_only == 'true'
+        run: |
+          Write-Host 'Docs-only PR: heavy steps skipped; source ZIP preflight still enforced'
+
+  build-and-accept:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            app/requirements.txt
+            app/requirements-test.txt
+      - name: Classify change scope
+        id: scope
+        continue-on-error: true
+        run: python scripts/ci_docs_only.py --event "${{ github.event_name }}" --github-output $env:GITHUB_OUTPUT
+      - name: Install dependencies
+        if: steps.scope.outputs.docs_only != 'true'
+        run: python -m pip install -r app/requirements-test.txt
+      - name: Build portable application
+        if: steps.scope.outputs.docs_only != 'true'
+        working-directory: app
+        run: python -m PyInstaller --noconfirm --clean LCSC3D.spec
+      - name: Verify final executable and package release assets
+        if: steps.scope.outputs.docs_only != 'true'
+        run: python scripts/verify_release.py
+      - name: Preserve and validate release evidence
+        if: steps.scope.outputs.docs_only != 'true'
+        run: |
+          Copy-Item -LiteralPath work/release-verification/release-verification.json -Destination outputs/release-verification.json
+          Copy-Item -LiteralPath work/release-verification/pdf-downloads/LocalAppData/LCSC3D/verification/pdf-verification.json -Destination outputs/pdf-verification.json
+          Copy-Item -LiteralPath work/release-verification/progress/LocalAppData/LCSC3D/verification/progress-verification.json -Destination outputs/progress-verification.json
+          $versionMatch = Select-String -LiteralPath app/lcsc3d/ui/main.py -Pattern "^VERSION = '([^']+)'"
+          $version = $versionMatch.Matches[0].Groups[1].Value
+          python scripts/verify_release_assets.py --directory outputs --version $version --commit $env:GITHUB_SHA --report work/release-verification/publish-verification.json
+          if ($LASTEXITCODE -ne 0) { throw 'Release asset verification failed' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.scope.outputs.docs_only != 'true'
+        with:
+          name: LCSC3D-verification
+          path: |
+            work/release-verification/**/*.log
+            work/release-verification/**/*verification.json
+            work/release-verification/material-ui/LocalAppData/LCSC3D/verification/*.png
+            work/release-verification/pdf-downloads/LocalAppData/LCSC3D/verification/*.png
+            work/release-verification/progress/LocalAppData/LCSC3D/verification/*.png
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 14 || 90 }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.scope.outputs.docs_only != 'true'
+        with:
+          name: LCSC3D-release-assets
+          path: |
+            outputs/LCSC3D.exe
+            outputs/LCSC3D.zip
+            outputs/SHA256SUMS.txt
+            outputs/使用说明.md
+            outputs/release-verification.json
+            outputs/pdf-verification.json
+            outputs/progress-verification.json
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 14 || 90 }}
+      - name: Docs-only summary
+        if: steps.scope.outputs.docs_only == 'true'
+        run: |
+          Write-Host 'Docs-only PR: heavy steps skipped'
+
+  test-and-build:
+    name: test-and-build
+    needs: [unit-tests, build-and-accept]
+    if: always()
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check job results
+        env:
+          UNIT_TESTS_RESULT: ${{ needs.unit-tests.result }}
+          BUILD_AND_ACCEPT_RESULT: ${{ needs.build-and-accept.result }}
+        run: |
+          $failed = $false
+          if ($env:UNIT_TESTS_RESULT -cne 'success') {
+            Write-Host "unit-tests result: '$env:UNIT_TESTS_RESULT'"
+            $failed = $true
+          }
+          if ($env:BUILD_AND_ACCEPT_RESULT -cne 'success') {
+            Write-Host "build-and-accept result: '$env:BUILD_AND_ACCEPT_RESULT'"
+            $failed = $true
+          }
+          if ($failed) { exit 1 }

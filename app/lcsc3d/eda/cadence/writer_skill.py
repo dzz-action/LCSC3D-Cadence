@@ -1,0 +1,202 @@
+"""IR -> Allegro SKILL 脚本（.il）。
+
+生成的脚本只调用 Cadence 公开的 axl* API，运行顺序：
+  设单位 -> 建 padstack 落盘 -> 放引脚 -> 丝印/占地/位号 -> 定图纸范围 -> 存 .dra
+
+用法：
+    python src/writer_skill.py out.il        # 见 tests/test_m2_skill.py
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import List
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from .ir import (  # noqa: E402
+    BodyEllipse, BodyPolyline, BodyRect, Component, Pad, PadShape, Point, Text,
+)
+from .naming import allegro_name  # noqa: E402
+
+# Allegro pad 图形：IR 的 shape -> SKILL 的 figure 记号
+FIGURE = {
+    PadShape.RECT: 'RECTANGLE',
+    PadShape.ELLIPSE: 'OBLONG_X',     # 长圆，长边在 X
+    PadShape.OBLONG: 'OBLONG_X',
+    PadShape.ROUND: 'CIRCLE',
+}
+
+
+def _pt(x: float, y: float) -> str:
+    return f'{x:.4f}:{y:.4f}'
+
+
+def _padstack_name(pad: Pad) -> str:
+    return pad.padstack_name()
+
+
+def _pad_frame(pad: Pad) -> str:
+    """一个 padstack 的 SKILL 创建片段。
+
+    Allegro 对图形很挑：宽高相等必须用 SQUARE，用 RECTANGLE 会在
+    axlDBCreatePadStack 时报 (SPMHA1-102) Illegal figure size（实测 17.4）。
+    """
+    w, h = pad.w, pad.h
+    square = abs(w - h) < 1e-9
+    if pad.shape == PadShape.ROUND:
+        figure, size = 'CIRCLE', f'{w:.4f}:0.0000'
+    elif square:
+        figure, size = 'SQUARE', f'{w:.4f}:{h:.4f}'
+    else:
+        # 长宽不等的焊盘一律用 RECTANGLE。
+        # 原来这里用 OBLONG_X + (长:宽)，把竖向焊盘也画成横向长条，
+        # LQFP 上下两排因此叠成一整条（实测 17.4）。
+        figure, size = 'RECTANGLE', f'{w:.4f}:{h:.4f}'
+    drill = 'nil' if pad.drill <= 0 else \
+        f"(make_axlPadStackDrill ?drillDiameter {pad.drill:.4f} ?holeType 'CIRCLE_DRILL)"
+    layers = ['TOP'] if pad.drill <= 0 else ['TOP', 'BOTTOM']
+    pads = '\n'.join(
+        f'        (make_axlPadStackPad ?layer "{ly}" ?type \'REGULAR ?figure \'{figure} '
+        f'?figureSize {size})' for ly in layers)
+    return f'''  ;; padstack {_padstack_name(pad)}  ({pad.shape.value} {w} x {h} mm)
+  (axlDBCreatePadStack "{_padstack_name(pad)}" {drill}
+     (list
+{pads}
+     ) t)
+  (axlPadstackToDisk "{_padstack_name(pad)}")
+  (axlMsgPut "  padstack {_padstack_name(pad)} ok")'''
+
+
+def _pin_frame(pad: Pad, idx: int) -> str:
+    """一个引脚。
+
+    注意 make_axlPinText 的 ?text 必须是 make_axlTextOrientation 造出来的对象，
+    直接给字符串会被当成 text block 解析，报 (axlDBCreatePin): Invalid Text Block - "17"，
+    引脚直接被丢弃（实测 48 脚只建成 14 个）。
+    """
+    rot = f' {pad.rotation:.4f}' if pad.rotation else ''
+    return (f'  (axlDBCreatePin "{_padstack_name(pad)}" {_pt(pad.x, pad.y)}\n'
+            f'     (make_axlPinText ?number "{pad.number}" ?offset 0:0\n'
+            f'        ?text (make_axlTextOrientation ?textBlock 1 ?rotation 0.0 '
+            f'?mirrored nil ?justify "center")){rot})')
+
+
+def _rect_frame(r: BodyRect, layer: str) -> str:
+    fill = 't' if r.fill else 'nil'
+    return (f'  (axlDBCreateRectangle (list {_pt(r.x1, r.y1)} {_pt(r.x2, r.y2)}) '
+            f'{fill} "{layer}")')
+
+
+def _polyline_frame(g: BodyPolyline, layer: str) -> str:
+    """一条丝印折线/闭合轮廓。
+
+    axlDBCreateLine 的官方签名是 (l_points [f_width] [t_layer] ...)：
+    线宽在前、层名在后，写反了会静默失败，因此用 errset 包住兜底。
+    """
+    pts = ' '.join(_pt(p.x, p.y) for p in g.points)
+    return (f'  (if (null (errset (axlDBCreateLine (list {pts}) '
+            f'{g.line_width:.4f} "{layer}") nil))\n'
+            f'     (axlMsgPut "  WARN: silk line failed"))')
+
+
+def _ellipse_frame(g: BodyEllipse, layer: str, segments: int = 32) -> str:
+    """丝印圆/椭圆：用闭合折线近似，避免依赖版本差异较大的建圆 API。"""
+    import math
+    cx, cy = (g.x1 + g.x2) / 2, (g.y1 + g.y2) / 2
+    rx, ry = abs(g.x2 - g.x1) / 2, abs(g.y2 - g.y1) / 2
+    pts = [Point(cx + rx * math.cos(math.tau * k / segments),
+                 cy + ry * math.sin(math.tau * k / segments)) for k in range(segments + 1)]
+    return _polyline_frame(BodyPolyline(points=pts, line_width=g.line_width or 0.15), layer)
+
+
+def _silk_frame(g, layer: str) -> str:
+    if isinstance(g, BodyRect):
+        return _rect_frame(g, layer)
+    if isinstance(g, BodyEllipse):
+        return _ellipse_frame(g, layer)
+    return _polyline_frame(g, layer)
+
+
+def _text_frame(t: Text, layer: str) -> str:
+    return (f'  (axlDBCreateText "{t.text}" {_pt(t.x, t.y)}\n'
+            f'     (make_axlTextOrientation ?textBlock "1" ?rotation {t.rotation:.1f} '
+            f'?mirrored nil ?justify "center") "{layer}")')
+
+
+def generate_il(comp: Component, refdes: str = 'REF') -> str:
+    fp = comp.footprint
+    if fp is None or not fp.pads:
+        raise ValueError(f'{comp.mpn}: 没有封装，无法生成封装脚本')
+
+    # 同名 padstack 只建一次
+    seen = {}
+    for pad in fp.pads:
+        seen.setdefault(_padstack_name(pad), pad)
+    pad_blocks = '\n'.join(_pad_frame(p) for p in seen.values())
+    pin_blocks = '\n'.join(_pin_frame(p, i) for i, p in enumerate(fp.pads))
+
+    silk = [g for g in fp.silkscreen if isinstance(g, (BodyRect, BodyPolyline, BodyEllipse))]
+    silk_blocks = '\n'.join(_silk_frame(g, 'PACKAGE GEOMETRY/SILKSCREEN_TOP') for g in silk) \
+        or '  ;; 无丝印'
+    if fp.place_bound:
+        pb = fp.place_bound
+        bound_block = _rect_frame(BodyRect(pb.x1, pb.y1, pb.x2, pb.y2, fill=1),
+                                  'PACKAGE GEOMETRY/PLACE_BOUND_TOP')
+    else:
+        xs = [p.x for p in fp.pads]
+        ys = [p.y for p in fp.pads]
+        bound_block = _rect_frame(BodyRect(min(xs), min(ys), max(xs), max(ys), fill=1),
+                                  'PACKAGE GEOMETRY/PLACE_BOUND_TOP')
+
+    # 位号文本：放在器件下方，必须在图纸范围内
+    xs = [p.x for p in fp.pads]
+    ys = [p.y for p in fp.pads]
+    x1, y1, x2, y2 = min(xs), min(ys), max(xs), max(ys)
+    refdes_block = _text_frame(Text(refdes, (x1 + x2) / 2, y1 - 1.0),
+                               'REF DES/SILKSCREEN_TOP')
+
+    # 图纸范围：图形外扩 2 mm。
+    # 顺序很重要：必须在创建任何图形之前设好，否则新建符号图默认范围极小，
+    # 落在外面的引脚/丝印/位号会在存盘时被丢弃——.dra 打开就是空白（实测 17.4）。
+    ext = BodyRect(x1 - 5.0, y1 - 5.0, x2 + 5.0, y2 + 5.0)
+
+    name = allegro_name(comp.footprint.name if comp.footprint else comp.package_name)
+    return f''';;; 由 cadence-writer 生成，不要手改
+;;; 器件 {comp.mpn} / {comp.lcsc}   封装 {name}
+;;; 用法：Allegro 里新建 Package symbol，命令窗执行 skill load(".../<file>.il")
+
+(defun cw_build ()
+  (axlMsgPut "=== cw_build start")
+  (unless (equal axlDesignType(nil) "SYMBOL")
+    (axlMsgPut "ERROR: 不是 symbol 绘图，退出")
+    (return nil))
+  (axlDBChangeDesignUnits "millimeters" 4)
+
+  ;; 图纸范围必须【先】设定：新建 symbol 的默认范围很小，对象落在范围外会在
+  ;; 存盘时被丢弃（实测 s0402.dra 打开后是空的）。
+  (axlMsgPut (strcat "extents -> "
+     (axlDBChangeDesignExtents (list {_pt(ext.x1, ext.y1)} {_pt(ext.x2, ext.y2)}))))
+
+{pad_blocks}
+
+{pin_blocks}
+
+{silk_blocks}
+{bound_block}
+{refdes_block}
+
+  (axlMsgPut (strcat "saved: " axlSaveDesign()))
+  ;; 一并把 .psm 编译出来：Allegro 的 Create Symbol，psm 名必须与符号的
+  ;; PCB Footprint 属性一致，否则 PCB 里放不进去（名字已按 allegro_name 规范化）
+  (axlMsgPut (sprintf nil "compiled: %L" (axlCompileSymbol ?symbol "{name}")))
+  (axlMsgPut "=== cw_build done")
+  t
+)
+
+(cw_build)
+'''
+
+
+if __name__ == '__main__':
+    print(__doc__)

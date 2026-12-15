@@ -1,0 +1,50 @@
+LCSC3D-Cadence
+==============
+
+本作品是 Travelerrrrrr/LCSC3D 的分支（fork），按 GNU Affero General Public License
+version 3（AGPL-3.0）发布。完整许可证文本见同目录 LICENSE。
+
+上游项目与版权
+--------------
+
+  LCSC3D
+  Copyright (C) Travelerrrrrr 及 LCSC3D 贡献者
+  https://github.com/Travelerrrrrr/LCSC3D
+  上游基线：v2.5.1
+  许可：AGPL-3.0
+
+本分支的修改声明（AGPL-3.0 第 5 条要求）
+--------------------------------------
+
+  修改者：LCSC3D-Cadence contributors
+  修改时间：2026-12
+
+  修改内容摘要：在原有 Altium Designer 与 KiCad 两条导出目标之外，新增第三条并列目标
+  “Cadence（OrCAD Capture / Allegro）”，包括：
+
+    - 新增 app/lcsc3d/eda/cadence/ 包（Cadence 中间表示、映射、.olb XML 写入器、
+      Allegro SKILL 脚本生成器、无界面批处理驱动、文件名规则、封装模板）
+    - 新增 eda/cadence_target.py、eda/cadence_export.py 两个接入模块
+    - 新增 app/cadence_cli.py、app/cadence_batch.py 两个命令行入口
+    - 修改 eda/eda_targets.py（追加 CADENCE 目标声明）
+    - 修改 services/backend.py（新增 Cadence 编译相关的三个选项与校验）
+    - 修改 ui/main.py（Cadence 导出行的“直接出 .dra/.psm/.pad”开关、联动与持久化）
+    - 新增测试 tests/test_cadence_target.py、tests/check_cadence_compile.py、
+      tests/check_cadence_gui.py
+    - 新增文档 docs/Cadence适配器.md、docs/Cadence-快速上手.md
+
+  逐文件清单见 CHANGES.md；已知缺陷见 KNOWN-ISSUES.md。
+  Altium Designer 与 KiCad 的导出代码路径未作修改。
+
+第三方组件
+----------
+
+本仓库源码本身依赖若干第三方 Python 包（PySide6、requests、olefile 等），其许可证原文
+收录在上游的 app/licenses/ 目录，未在本分支改动。Cadence、Allegro、OrCAD 为
+Cadence Design Systems, Inc. 的商标与商业软件，本仓库不包含其任何代码或二进制。
+
+免责声明
+--------
+
+本软件按“现状”提供，不附带任何明示或暗示的担保。导出的元件库需使用者自行核对，
+尤其注意 KNOWN-ISSUES.md 中记录的焊盘形状缺陷。因使用本软件造成的任何损失，作者不承担责任。

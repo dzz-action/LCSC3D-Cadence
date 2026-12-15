@@ -1,0 +1,41 @@
+# Local tooling, research, generated releases and verification data.
+/.codex/
+/.claude/
+/work/
+/outputs/
+
+# Python and application build caches.
+__pycache__/
+*.py[cod]
+.venv/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Per-machine application settings and logs.
+*.log
+*.log.*
+LCSC3D-settings.json
+.LCSC3D-settings-*.tmp
+LCSC3D-error.log
+store-session.bin
+.store-session-*
+
+.env
+.env.*
+
+# Editor and operating-system files.
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Cadence 分支：本地导出产物、临时验证目录与 Allegro 运行残留
+/out/
+/out_new/
+/app/_chk_*.py
+*.dra.lck
+*.jrl

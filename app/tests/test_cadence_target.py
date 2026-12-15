@@ -1,0 +1,123 @@
+"""Cadence 目标的离线验收：官方 JSON → IR → .olb / .il。
+
+不联网、不开 GUI；.olb 的编译依赖本机 SPB 的 tclsh，缺了自动 skip。
+"""
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from lcsc3d.core.errors import DownloadError
+from lcsc3d.eda.cadence import mapping
+from lcsc3d.eda.cadence_target import FORMATS, build_library, conversion_warnings, library_name
+from lcsc3d.eda.easyeda_import import parse_component
+
+FIXTURES = Path(__file__).parent / 'fixtures'
+SPB_TCLSH = Path(os.environ.get('SPB_ROOT', r'C:\Cadence\SPB_17.4')) / 'tools' / 'bin' / 'tclsh.exe'
+
+
+def load(part):
+    return parse_component(json.loads((FIXTURES / (part + '.json')).read_text('utf-8')), part)
+
+
+class CadenceTargetTest(unittest.TestCase):
+    def test_library_name_sanitised(self):
+        self.assertEqual(library_name('LCSC3D Cadence/中文'), 'LCSC3DCadence中文')
+        self.assertEqual(library_name('_A B_'), 'A B'.replace(' ', ''))
+        with self.assertRaises(DownloadError):
+            library_name('///')
+
+    def test_footprint_script_generated(self):
+        component = load('C8734')
+        artifacts, errors = build_library([component], {'C8734': ('CADENCE_FOOTPRINT',)}, 'LCSC3D')
+        self.assertEqual(errors, {})
+        self.assertEqual(len(artifacts), 1)
+        artifact = artifacts[0]
+        self.assertEqual(artifact.format, 'CADENCE_FOOTPRINT')
+        text = artifact.payload.decode('utf-8')
+        self.assertIn('axlDBCreatePin', text)
+        self.assertEqual(text.count('axlDBCreatePin'), 48)
+        self.assertIn('LQFP-48', artifact.path)
+        # 丝印折线（含 SVG 直线路径、圆点）必须真的落进脚本，不能只剩占地框
+        self.assertIn('axlDBCreateLine', text)
+        self.assertIn('PACKAGE GEOMETRY/SILKSCREEN_TOP', text)
+
+    @unittest.skipUnless(SPB_TCLSH.exists(), '本机没有 OrCAD SPB，跳过 .olb 编译')
+    def test_symbol_library_compiled(self):
+        component = load('C8734')
+        artifacts, errors = build_library([component], {'C8734': FORMATS}, 'LCSC3D_Test')
+        self.assertEqual(errors, {})
+        symbol = next(a for a in artifacts if a.format == 'CADENCE_SYMBOL')
+        self.assertEqual(symbol.path, 'LCSC3D_Test.olb')
+        self.assertGreater(len(symbol.payload), 2048)
+        self.assertEqual(symbol.parts, ('C8734',))
+
+    def test_unsupported_units_rejected(self):
+        component = load('C8734')
+        unit = component.symbol.units[0]
+        broken = component.__class__(**{**component.__dict__,
+                                        'symbol': component.symbol.__class__(
+                                            **{**component.symbol.__dict__, 'units': (unit, unit)})})
+        artifacts, errors = build_library([broken], {'C8734': ('CADENCE_SYMBOL',)}, 'LCSC3D')
+        self.assertEqual(artifacts, [])
+        self.assertIn('单部件', errors[('C8734', 'CADENCE_SYMBOL')])
+
+    def test_warnings_are_silent_for_drawable_graphics(self):
+        # C20197 的符号是折线画的：折线现在会写成 <Polyline> 落进 .olb，
+        # 因此不再报"符号折线未导出"；警告只剩真正丢掉的图元（过孔、异形焊盘）。
+        component = load('C20197')
+        warnings = conversion_warnings(component, ('CADENCE_SYMBOL',))
+        self.assertEqual(warnings, ())
+
+    def test_symbol_polylines_persisted(self):
+        # 折线必须真的进 .olb：反导后的 XML 里应有 <Polyline> + <PolylinePoint>
+        from lcsc3d.eda.cadence.writer_olb import build_lib
+        component = load('C20197')
+        tree = build_lib([mapping.symbol(component, [])], 'PL')
+        root = tree.getroot()
+        ns = {'': ''}
+        polylines = [e for e in root.iter('Polyline')]
+        points = [e for e in root.iter('PolylinePoint')]
+        self.assertEqual(len(polylines), 20)
+        self.assertGreater(len(points), 40)
+
+    def test_batch_skill_builds_every_design_in_one_run(self):
+        # 多器件必须共用一次 Allegro 启动：一段 SKILL 里 N 组
+        # 开模板 / 改名 / load，最后只有一个 exit。
+        from lcsc3d.eda.cadence.allegro_batch import build_batch_il
+        designs = [('R0603', Path('C:/w/R0603.il')), ('SOIC-8_A', Path('C:/w/SOIC-8_A.il'))]
+        text = build_batch_il(designs, Path('C:/w/_pkg_template.dra'))
+        self.assertEqual(text.count('axlOpenDesignForBatch'), 2)
+        self.assertEqual(text.count('axlRenameDesign'), 2)
+        self.assertEqual(text.count('  (load '), 2)
+        self.assertEqual(text.count('axlShell "exit"'), 1)
+        self.assertIn('"R0603"', text)
+        self.assertIn('BATCH_END', text)
+
+    def test_journal_errors_extracted(self):
+        from lcsc3d.eda.cadence.allegro_batch import journal_errors
+        journal = '\n'.join((
+            '(00:00:23) *Error* eval: undefined function - GTSys_Int',
+            '(00:00:31) DRC done; No DRC errors detected',
+            "'X.dra' saved",
+        ))
+        errors = journal_errors(journal)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('GTSys_Int', errors[0])
+
+    def test_algipc_cleanup_never_touches_existing_ones(self):
+        # Allegro 每次启动留一个 AlgIPC 空转；清理只能动"本次新增"，
+        # 用户正开着的那些必须原样保留。
+        from lcsc3d.eda.cadence import allegro_batch
+        existing = allegro_batch.algipc_pids()
+        self.assertIsInstance(existing, set)
+        self.assertEqual(allegro_batch.kill_orphan_algipc(keep=existing), 0)
+        self.assertEqual(allegro_batch.kill_orphan_algipc(pids=set()), 0)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

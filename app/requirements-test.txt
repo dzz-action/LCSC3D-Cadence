@@ -1,0 +1,2 @@
+-r requirements.txt
+# Runtime dependencies include the read-only CFB reader for existing AD libraries.
