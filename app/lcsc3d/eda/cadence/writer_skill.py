@@ -36,6 +36,9 @@ SHAPE_TEMPLATE_NAME = '_shape_template.dra'
 # 模板是 mils 建的，多边形顶点要换算；padstack 的尺寸仍用 mm。
 MM2MIL = 39.37007874015748
 
+# 阻焊开窗每边的外扩量（mm）。嘉立创等板厂默认 0.05 mm/边，与 Cadence 常用 4 mil 接近。
+SOLDER_MASK_EXPANSION = 0.05
+
 
 def _pt(x: float, y: float) -> str:
     return f'{x:.4f}:{y:.4f}'
@@ -138,10 +141,36 @@ def _pad_frame(pad: Pad, name: str, figure: str = '') -> str:
     pads = '\n'.join(
         f'        (make_axlPadStackPad ?layer "{ly}" ?type \'REGULAR ?figure {fig_token} '
         f'?figureSize {size})' for ly in layers)
+
+    # 阻焊/助焊开窗：不显式建层，Allegro 就当作"没有开窗"，板厂照此做出来焊盘被阻焊盖死
+    # （用户实测：Padstack 里 SOLDERMASK_TOP / PASTEMASK_TOP 全是 None）。
+    # 阻焊按每边 SOLDER_MASK_EXPANSION 外扩；助焊（钢网）SMD 取与焊盘同尺寸，通孔不做钢网。
+    if figure:
+        # shape symbol 的几何是固定的，只能原样引用，开窗=焊盘轮廓（不外扩）
+        mask_fig, mask_size = fig_token, size
+    elif pad.shape == PadShape.ROUND:
+        d = w + 2 * SOLDER_MASK_EXPANSION
+        mask_fig, mask_size = "'CIRCLE", f'{d:.4f}:{d:.4f}'
+    else:
+        token = 'SQUARE' if abs(w - h) < 1e-9 else 'RECTANGLE'
+        mask_fig = f"'{token}"
+        mask_size = f'{w + 2 * SOLDER_MASK_EXPANSION:.4f}:{h + 2 * SOLDER_MASK_EXPANSION:.4f}'
+
+    sides = ['TOP'] if pad.drill <= 0 else ['TOP', 'BOTTOM']
+    pad_lines = [pads]
+    for side in sides:
+        pad_lines.append(
+            f'        (make_axlPadStackPad ?layer "SOLDERMASK_{side}" ?type \'REGULAR '
+            f'?figure {mask_fig} ?figureSize {mask_size})')
+    if pad.drill <= 0:
+        pad_lines.append(
+            f'        (make_axlPadStackPad ?layer "PASTEMASK_TOP" ?type \'REGULAR '
+            f'?figure {fig_token} ?figureSize {size})')
+
     return f'''  ;; padstack {name}  ({pad.shape.value} {w} x {h} mm)
   (if (null (axlDBCreatePadStack "{name}" {drill}
      (list
-{pads}
+{chr(10).join(pad_lines)}
      ) t))
      (axlMsgPut "  WARN: padstack {name} failed")
      (progn

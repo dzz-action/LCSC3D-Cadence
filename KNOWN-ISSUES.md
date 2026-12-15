@@ -21,6 +21,7 @@
 | CI-010 | P1 | 只在 Cadence SPB 17.4 S039 上验证过，其它版本未测 | 全部 | 已知边界 |
 | CI-011 | P2 | 位号/器件名离本体 10 mm；小本体符号（三角形运放）引脚名互相叠字 | 符号侧观感 | 已修复（v0.2） |
 | CI-012 | P3 | 大符号（FPGA 单 unit 155×150 mm）超出符号编辑器显示窗口，缩到 21% 也看不全 | 符号侧观感 | 已定性（编辑器限制，不改） |
+| CI-013 | P1 | 封装焊盘没有阻焊/助焊开窗（SOLDERMASK_TOP / PASTEMASK_TOP 全是 None） | 封装侧 | 已修复（v0.2） |
 
 ---
 
@@ -252,6 +253,28 @@ FPGA 这类器件（`PGL25G-6IMBG324`，单 unit 58+58 脚、100 mil 间距）�
 
 绕开方式：原理图页可以平移缩放，放进去能看全；若要在符号编辑器里也看得舒服，只能把这种
 超大 unit 拆成多个 section / unit（Cadence 处理上百脚器件的常规做法），当前不做。
+
+## CI-013 焊盘没有阻焊 / 助焊开窗（P1，已修复 v0.2）
+
+**现象**：导出封装的 padstack 里，`SOLDERMASK_TOP`、`PASTEMASK_TOP` 等层全是 `None`（用户在
+Padstack 编辑器里截图确认），等于板厂拿到的焊盘被阻焊盖死、SMT 也没有钢网开口。
+
+**根因**：`writer_skill._pad_frame` 只给 `TOP`（通孔再加 `BOTTOM`）建了 `REGULAR` pad，从没写过
+mask 层。Allegro 不会替你补：没显式定义的层就是"没有开窗"，不像有些 EDA 会自动按全局规则生成。
+
+**修法**：
+
+- 贴片盘：`TOP` + `SOLDERMASK_TOP` + `PASTEMASK_TOP`；
+- 通孔盘：`TOP` + `BOTTOM` + 两面 `SOLDERMASK`，不做助焊（通孔靠波峰/手焊，不需要钢网）；
+- 阻焊外扩 `SOLDER_MASK_EXPANSION = 0.05 mm/边`（嘉立创等板厂默认，接近 Cadence 常用 4 mil）；
+- 助焊取焊盘原尺寸（不做内缩）；
+- 异形（多边形）盘的 `.ssm` 几何是固定的，开窗只能原样引用同一 figure，即"开窗=焊盘轮廓"，
+  不外扩——需要外扩得再生成一个放大的 shape symbol，当前不做。
+
+**验证**：同一组焊盘做两次批处理，去掉 mask 行的那份 `.pad` 比带 mask 的小 28 字节（2 条层记录），
+证明层确实写进去了；批处理日志无告警、DRC 干净。回归 `test_padstack_has_solder_and_paste_mask`。
+
+---
 
 **补版本需要做的事**：找一个目标版本的安装，跑 `tests/check_cadence_compile.py` 与
 `tests/test_cadence_target.py`，把差异记回本文件。

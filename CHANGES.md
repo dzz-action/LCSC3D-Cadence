@@ -150,6 +150,14 @@ AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条�
 - 超大符号在编辑器里看不全这件事本身仍是编辑器限制（画布固定大小 + 缩放 21% 下限），
   真解只能拆 section，详见 `KNOWN-ISSUES.md` CI-012
 
+**CI-013 焊盘缺阻焊/助焊开窗（已修）**
+
+- `writer_skill.py`：padstack 除 `TOP`/`BOTTOM` 外，补 `SOLDERMASK_TOP/BOTTOM` 与
+  `PASTEMASK_TOP`（通孔不做助焊）；新增 `SOLDER_MASK_EXPANSION = 0.05`（mm/边）
+- 原因：只写 `REGULAR` 铜层时 Allegro 不会自动补开窗，Padstack 编辑器里全是 None，
+  板厂照此做会把焊盘盖住
+- 验证：同组焊盘带/不带 mask 行各跑一次批处理，`.pad` 体积差 28 字节（2 条层记录），日志无告警
+
 ## 七、环境与版本要求
 
 | 依赖 | 要求 | 说明 |

@@ -212,6 +212,29 @@ class CadenceTargetTest(unittest.TestCase):
         self.assertTrue(ring_line.strip().startswith('(list -29.9213:-67.3228'))
         self.assertTrue(ring_line.strip().endswith('-29.9213:-67.3228)'))
 
+    def test_padstack_has_solder_and_paste_mask(self):
+        """焊盘必须显式建阻焊/助焊层，否则板厂拿到的焊盘没有开窗。
+
+        实测：只写 TOP/BOTTOM 时，Padstack 编辑器里 SOLDERMASK_TOP / PASTEMASK_TOP 全是 None，
+        做出来焊盘被阻焊盖住。阻焊按每边 0.05 mm 外扩，助焊取焊盘原尺寸，通孔不做助焊。
+        """
+        from lcsc3d.eda.cadence import ir, writer_skill
+        import types
+        smd = ir.Pad(number='1', shape=ir.PadShape.RECT, w=0.30, h=1.00, x=0.0, y=0.0)
+        th = ir.Pad(number='2', shape=ir.PadShape.ROUND, w=1.20, h=1.20, x=2.0, y=0.0, drill=0.6)
+        footprint = ir.Footprint(name='CHK-MASK', pads=[smd, th])
+        comp = types.SimpleNamespace(mpn='CHK', part='CHK', lcsc='C000000', footprint=footprint)
+        text = writer_skill.generate_il(comp)
+
+        # 贴片盘：TOP + 阻焊 + 助焊；阻焊外扩 0.05 mm/边
+        self.assertIn('?layer "TOP"', text)
+        self.assertIn('?layer "SOLDERMASK_TOP"', text)
+        self.assertIn('?layer "PASTEMASK_TOP"', text)
+        self.assertIn('?figureSize 0.4000:1.1000', text)     # 阻焊 0.30+0.1 x 1.00+0.1
+        # 通孔盘：两面阻焊，不要助焊
+        self.assertIn('?layer "SOLDERMASK_BOTTOM"', text)
+        self.assertNotIn('?layer "PASTEMASK_BOTTOM"', text)
+
     def test_polygon_same_bbox_different_outline_gets_distinct_names(self):
         """两个外框一样、轮廓不同的多边形不能撞同一个 padstack 名。"""
         from lcsc3d.eda.cadence import ir, writer_skill
