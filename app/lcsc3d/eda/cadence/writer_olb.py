@@ -230,6 +230,9 @@ def _libpart(pkg: ET.Element, comp: Component, unit, cell_name: str,
     # 字号固定不可调，小本体（三角形运放 10×5 mm 塞 5 个名字）必然叠字；
     # 撑大 SymbolBBox 也挪不到本体外（GCMP.olb / GCMP_P.olb 对照实测，渲染完全一致）。
     names_fit = not _names_too_tight(unit, *body)
+    # SymbolBBox 决定 Capture 符号编辑器的可缩放/可滚动范围：BBox 之外的图形会被画布
+    # 硬裁掉且滚不到（实测 17.4：FPGA 单元左侧引脚伸出本体 2.54 mm，正好落在 BBox 外，
+    # 缩到 21% 也拉不出来）。所以 BBox 必须把引脚端头圈进去。
     x1, y1, x2, y2 = _extent([unit], include_pins=bbox_pins)
     # 位号/值一律贴着"本体"写，不跟 BBox 走：BBox 可能被引脚撑大，
     # 拿它当基准会让器件名凭空离本体一大截（用户实测反馈"器件名离器件还有一些距离"）。
@@ -279,7 +282,7 @@ def _libpart(pkg: ET.Element, comp: Component, unit, cell_name: str,
         _defn(phys, 'PinNumber', number=p.number, position=idx)
 
 
-def _package(lib: ET.Element, comp: Component, bbox_pins: bool = False) -> None:
+def _package(lib: ET.Element, comp: Component, bbox_pins: bool = True) -> None:
     """一个器件一个 Package；单单元一个 LibPart，多单元拆成 A/B/C/D 多个 LibPart。
 
     Capture 库里的"多部件/多 unit"就是这种结构：Package 名是器件名，各 LibPart 名 =
@@ -304,7 +307,7 @@ def _package(lib: ET.Element, comp: Component, bbox_pins: bool = False) -> None:
 
 
 def build_lib(components: List[Component], lib_name: str = 'Lib',
-              bbox_pins: bool = False) -> ET.ElementTree:
+              bbox_pins: bool = True) -> ET.ElementTree:
     lib = ET.Element('Lib')
     lib.set('xmlns:xsd', 'http://www.w3.org/2001/XMLSchema')
     lib.set('xmlns:xsi', 'http://www.w3.org/2001/XMLSchema-instance')
@@ -318,7 +321,7 @@ def build_lib(components: List[Component], lib_name: str = 'Lib',
 
 
 def write_olb_xml(components: List[Component], out_path: Path, lib_name: str = 'Lib',
-                  bbox_pins: bool = False) -> Path:
+                  bbox_pins: bool = True) -> Path:
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tree = build_lib(components, lib_name, bbox_pins=bbox_pins)
@@ -328,3 +331,4 @@ def write_olb_xml(components: List[Component], out_path: Path, lib_name: str = '
 
 if __name__ == '__main__':
     print(__doc__)
+

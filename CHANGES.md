@@ -139,7 +139,14 @@ AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条�
 - 实测证伪并废弃的原方案：撑大 `SymbolBBox` 并不能把引脚名挪到本体外；改 OLB 的
   `DefaultValues/DefaultFont` 字号无效；`Edit Pins` 没有字号入口。详见 `KNOWN-ISSUES.md` CI-011
 - 新增回归 `test_reference_and_value_hug_body`、`test_tight_body_hides_pin_names`、
-  `test_big_body_keeps_bbox_on_body`
+  `test_big_body_bbox_covers_pins`
+
+**CI-012 超大符号左侧引脚在编辑器里移不出来（已修一半）**
+
+- `writer_olb.py`：`SymbolBBox` 现在默认把引脚端头圈进去（`bbox_pins` 默认 True）。Capture 符号
+  编辑器的横向滚动被夹在 BBox 边界上，BBox 只圈本体时，伸出本体的那 2.54 mm 引脚永远滚不出来
+- 剩下的一半是编辑器限制：单块 5 × 4 英寸以上的符号仍会被画布裁掉，缩放下限 21% 也救不了，
+  详见 `KNOWN-ISSUES.md` CI-012
 
 ## 七、环境与版本要求
 
