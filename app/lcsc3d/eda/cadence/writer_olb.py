@@ -31,6 +31,34 @@ def _u(mm: float) -> int:
     return int(round(mm / XML_UNIT))
 
 
+# 位号/值离本体的距离（mm）。官方 LTC1442.olb 是"位号在上方 5.08 mm、值在下方 2.54 mm"。
+# 这里两个都用 2.54：原来写的是 y1 - 10 / y2 + 10，把单位当成 0.01 inch 了，实际是 10 mm，
+# 符号上方空出一大截（用户反馈"位号和器件名离符号太远"）。
+REF_GAP = 2.54
+VAL_GAP = 2.54
+
+# 引脚名占位估算：1.27 mm 字高下一个字符约 0.9 mm 宽
+CHAR_W = 0.9
+NAME_CLEAR = 2.54
+
+
+def _names_too_tight(unit, x1: float, y1: float, x2: float, y2: float) -> bool:
+    """本体太小、引脚名挤不下时返回 True。
+
+    Capture 按 SymbolBBox 决定引脚名画在本体内侧还是外侧：BBox 只圈本体时名字画在里面
+    （普通方框符号正确），把引脚也圈进来时名字被挤到本体外。三角形运放这类小本体
+    （2.5 mm 见方放 5 个名字）在里面必然叠字，只能靠撑大 BBox 换到外面去。
+    """
+    w, h = x2 - x1, y2 - y1
+    for p in unit.pins:
+        if not p.visible or not p.name:
+            continue
+        room = w if p.orientation in (Orientation.LEFT, Orientation.RIGHT) else h
+        if room < len(p.name) * CHAR_W + NAME_CLEAR:
+            return True
+    return False
+
+
 def _defn(parent, tag: str, **attrs) -> ET.Element:
     """对象层：<tag><Defn .../></tag>。"""
     e = ET.SubElement(parent, tag)
@@ -194,9 +222,13 @@ def _libpart(pkg: ET.Element, comp: Component, unit, cell_name: str,
     view = ET.SubElement(libpart, 'NormalView')
     _bare(view, suffix='.Normal')
 
-    x1, y1, x2, y2 = _extent([unit], include_pins=bbox_pins)
-    _display_prop(view, 'Part Reference', x1, y1 - 10)
-    _display_prop(view, 'Value', x1, y2 + 10)
+    body = _extent([unit], include_pins=False)
+    # 小本体（三角形运放等）放不下引脚名时，把引脚一起圈进 BBox，让名字摆到本体外，
+    # 否则几个名字会叠在几毫米见方的本体里（用户反馈"运放的字体重叠在一起"）。
+    tight = _names_too_tight(unit, *body)
+    x1, y1, x2, y2 = _extent([unit], include_pins=bbox_pins or tight)
+    _display_prop(view, 'Part Reference', x1, y1 - REF_GAP)
+    _display_prop(view, 'Value', x1, y2 + VAL_GAP)
 
     # 用户属性挂在第一个单元上即可（Capture 里它们是整个器件的属性，不是单元属性）。
     if carry_props:

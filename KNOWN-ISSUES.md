@@ -19,6 +19,8 @@
 | CI-008 | P2 | 引脚编号文字不做自动避让，长编号会压住焊盘/相邻引脚名 | 封装侧观感 | 已接受 |
 | CI-009 | P2 | Capture → 网表 → Allegro 导入的端到端流程未跑通验证 | 全链路 | 待验证 |
 | CI-010 | P1 | 只在 Cadence SPB 17.4 S039 上验证过，其它版本未测 | 全部 | 已知边界 |
+| CI-011 | P2 | 位号/器件名离本体 10 mm；小本体符号（三角形运放）引脚名互相叠字 | 符号侧观感 | 已修复（v0.2） |
+| CI-012 | P2 | 大符号（FPGA 单 unit 155×150 mm）在 Capture 里默认缩放下只看得到一部分 | 符号侧观感 | 待确认 |
 
 ---
 
@@ -196,6 +198,39 @@ Cadence 侧 STEP 不是按文件名自动匹配，而是“映射记录挂在 sy
   的图形约束），未逐版本核对。
 
 **安装路径**：默认 `C:\Cadence\SPB_17.4`，可用 `SPB_ROOT`（符号）、`CDSROOT` / `CDS_HOME`（封装）覆盖。
+
+## CI-011 位号/器件名离符号太远、小本体引脚名叠字（已修复，v0.2）
+
+**现象**（用户实测截图）：20 脚方框符号的 `U?` 悬在本体上方约 10 mm、器件名在本体下方约 10 mm；
+三角形运放（SGM8968 这类 5 脚小本体）里 `-IN` / `+IN` / `OUT` / `V+` / `V-` 五个名字全叠在
+2.5 mm 见方的本体里。
+
+**根因**：
+
+1. `writer_olb._libpart()` 写的是 `_display_prop(view, 'Part Reference', x1, y1 - 10)`，
+   注释里以为 10 是 XML 单位（0.01 inch ≈ 0.254 mm），但 `_display_prop` 收的是 **mm**，
+   等于上方空出 10 mm。官方 `LTC1442.olb` 的实际取值是位号上方 5.08 mm、值下方 2.54 mm。
+2. Capture 把引脚名画在本体内侧还是外侧，取决于 `SymbolBBox` 是否把引脚圈进来；BBox 只圈本体时
+   名字画在里面。三角形运放本体太小，名字一律叠在一起。
+
+**修法**：
+
+- 位号/值改成 `REF_GAP = VAL_GAP = 2.54` mm，紧贴本体的上/下边。
+- 新增 `_names_too_tight()`：按“1.27 mm 字高、单字符约 0.9 mm 宽”估算，任一侧放不下最长引脚名时，
+  把该单元的 BBox 撑到引脚外端，Capture 就把名字摆到本体外，不再叠字；普通方框符号不受影响
+  （BBox 仍等于本体矩形）。
+
+**回归**：`test_reference_and_value_hug_body`、`test_tight_body_pushes_pin_names_outside`、
+`test_big_body_keeps_bbox_on_body`。
+
+## CI-012 超大符号在 Capture 里显示不全（待确认）
+
+FPGA 这类器件（`PGL25G-6IMBG324`，单 unit 58+58 脚、100 mil 间距）本体本身就是 **155 × 150 mm**，
+这是立创原图的真实尺寸，不是导出放错比例：58 个引脚 × 2.54 mm ≈ 147 mm，与实测 BBox 吻合。
+在 Capture 里按默认缩放只能看到一部分，`View → Zoom → Fit` 才能看全。
+
+待确认的是：用户说的“只显示右侧大部分”是否就是没缩放——若 `Zoom Fit` 后仍缺内容，则是 BBox 或
+页面尺寸的真问题，需要再抓一次 `SymbolBBox` 与图形范围做比对。
 
 **补版本需要做的事**：找一个目标版本的安装，跑 `tests/check_cadence_compile.py` 与
 `tests/test_cadence_target.py`，把差异记回本文件。

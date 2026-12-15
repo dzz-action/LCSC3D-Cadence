@@ -129,6 +129,14 @@ AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条�
 - 新增回归 `test_polygon_pad_written_as_shape_symbol`、`test_polygon_same_bbox_different_outline_gets_distinct_names`；
   实机验收见 `KNOWN-ISSUES.md` CI-002
 
+**CI-011 位号/值离本体太远、小本体引脚名叠字（已修）**
+
+- `writer_olb.py`：位号/值从 `y1 - 10` / `y2 + 10`（mm，等于空 10 mm）改成 `REF_GAP` / `VAL_GAP` = 2.54 mm
+- `writer_olb.py`：新增 `_names_too_tight()`，本体放不下最长引脚名时把引脚并入 `SymbolBBox`，
+  让 Capture 把名字画到本体外（三角形运放不再叠字）；方框符号 BBox 仍等于本体
+- 新增回归 `test_reference_and_value_hug_body`、`test_tight_body_pushes_pin_names_outside`、
+  `test_big_body_keeps_bbox_on_body`
+
 ## 七、环境与版本要求
 
 | 依赖 | 要求 | 说明 |
