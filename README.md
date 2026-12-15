@@ -277,3 +277,11 @@ python -m venv .venv
 ## 鸣谢
 
 感谢 [uPesy/easyeda2kicad.py](https://github.com/uPesy/easyeda2kicad.py) 为 EasyEDA / LCSC 元件到 KiCad 的转换提供思路和参考。
+
+## 本分支补充：合规与非官方声明
+
+- **非官方分支**。本仓库是 LCSC3D 的第三方 fork，与 Cadence Design Systems, Inc.、深圳嘉立创科技集团、嘉立创 EDA / EasyEDA 均无隶属、赞助或授权关系。仓库名里的 “Cadence”“LCSC3D” 只用于描述兼容目标与代码来源。
+- **不含元件数据**。仓库只包含转换程序，不含任何元件库文件或 STEP 模型。元件数据由使用者在本机通过官方库接口获取，其版权与使用条件归原权利人，商用前请自行确认 —— 上游 README 的“许可证、数据来源”一节同样适用。
+- **AGPL-3.0 具有传染性**。若把本程序嵌入产品或作为网络服务对外提供，需按 AGPL 向使用者提供完整对应源码。
+- **修改已标注**。三个被修改的上游文件都在文件头写了修改声明，逐文件清单见 `NOTICE` 与 `CHANGES.md`。
+- **无担保**。导出结果需自行核对，尤其注意 `KNOWN-ISSUES.md` 中记录的焊盘形状缺陷。

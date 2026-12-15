@@ -43,6 +43,17 @@ version 3（AGPL-3.0）发布。完整许可证文本见同目录 LICENSE。
 收录在上游的 app/licenses/ 目录，未在本分支改动。Cadence、Allegro、OrCAD 为
 Cadence Design Systems, Inc. 的商标与商业软件，本仓库不包含其任何代码或二进制。
 
+商标与非官方声明
+----------------
+
+本仓库是 LCSC3D 的第三方分支，与 Cadence Design Systems, Inc.、深圳嘉立创科技集团、
+嘉立创 EDA / EasyEDA 均无隶属、赞助或授权关系，不代表其立场。
+“Cadence”“OrCAD”“Allegro”为各自权利人的商标，此处仅用于描述兼容目标；
+“LCSC3D”为上游项目名称，此处用于说明代码来源。
+
+本仓库不含任何元件库数据或 STEP 模型文件；元件数据由使用者自行从官方库获取，
+其版权与使用条件归原权利人，不受本仓库许可证影响。
+
 免责声明
 --------
 

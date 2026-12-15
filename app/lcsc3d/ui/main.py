@@ -1,4 +1,7 @@
 """LCSC3D. Copyright (C) 2026. SPDX-License-Identifier: AGPL-3.0-or-later."""
+# 修改声明（AGPL-3.0 第 5 条）：本文件在上游 LCSC3D v2.5.1 基础上于 2026-12 被修改，
+# 为 Cadence 导出行增加了「直接出 .dra/.psm/.pad」开关、联动与设置持久化。
+# 修改内容清单见仓库根 NOTICE 与 CHANGES.md。
 from __future__ import annotations
 
 from lcsc3d.core.i18n import text as ui_text, message as ui_message

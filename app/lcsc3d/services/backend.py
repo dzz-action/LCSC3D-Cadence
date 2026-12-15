@@ -1,4 +1,6 @@
 """Download official models and export native AD symbol/footprint libraries."""
+# 修改声明（AGPL-3.0 第 5 条）：本文件在上游 LCSC3D v2.5.1 基础上于 2026-12 被修改，
+# 为 Options 增加了 Cadence 编译相关的三个字段与配套校验。修改内容清单见仓库根 NOTICE 与 CHANGES.md。
 from __future__ import annotations
 
 import io

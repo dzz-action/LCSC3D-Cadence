@@ -1,4 +1,6 @@
 """Explicit target capability contracts; adding IR features grants no implicit support."""
+# 修改声明（AGPL-3.0 第 5 条）：本文件在上游 LCSC3D v2.5.1 基础上于 2026-12 被修改，
+# 追加了 CADENCE 目标的能力声明。修改内容清单见仓库根 NOTICE 与 CHANGES.md。
 from dataclasses import dataclass
 
 from lcsc3d.eda.eda_ir import Pin, Pad, Via, require_domain, check_via
