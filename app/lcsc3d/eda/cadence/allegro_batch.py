@@ -37,6 +37,7 @@ from pathlib import Path
 
 DEFAULT_SPB = Path(r'C:\Cadence\SPB_17.4')
 TEMPLATE_NAME = '_pkg_template.dra'
+SHAPE_TEMPLATE_NAME = '_shape_template.dra'
 REQUIRED_MIN_PSM_BYTES = 4096
 
 
@@ -51,6 +52,7 @@ class FootprintResult:
     dra: Path | None = None
     psm: Path | None = None
     pads: list = field(default_factory=list)
+    figures: list = field(default_factory=list)   # 多边形焊盘的 shape symbol（.ssm）
     drc_clean: bool = False
     message: str = ''
     journal: str = ''
@@ -86,6 +88,23 @@ def template_path(explicit=None) -> Path:
     path = Path(__file__).resolve().parent / 'templates' / TEMPLATE_NAME
     if not path.exists():
         raise AllegroBatchError('缺少封装模板 %s' % path)
+    return path
+
+
+def shape_template_path(explicit=None) -> Path:
+    """多边形焊盘要用的 Shape 类型空白图纸（Allegro GUI 建的，不能由别的模板改出来）。
+
+    Package 模板上 `axlSetSymbolType "shape"` 也能落出 .ssm，但那是假的：
+    axlDBCreatePadStack 一律报 SPMHDB-273，把文件拷进站点 symbols 目录也一样。
+    """
+    if explicit:
+        path = Path(explicit).expanduser()
+        if not path.exists():
+            raise AllegroBatchError('找不到 shape 模板：%s' % path)
+        return path
+    path = Path(__file__).resolve().parent / 'templates' / SHAPE_TEMPLATE_NAME
+    if not path.exists():
+        raise AllegroBatchError('缺少 shape 模板 %s（多边形焊盘导出需要）' % path)
     return path
 
 
@@ -136,13 +155,42 @@ def kill_orphan_algipc(keep=(), pids=None):
     return killed
 
 
-def build_batch_il(designs, template):
-    """一次进程建多个封装：每件开一份模板 → 改名 → 跑它的 .il，最后统一退出。
+def build_batch_il(designs, template, shape_template=None, work=None):
+    """一次进程建多个封装：先编译 shape symbol，再逐件开模板 → 改名 → 跑它的 .il。
 
     designs: [(封装名, 该件 .il 的绝对路径)]
+    shape_template: Shape 类型的空白图纸；没有多边形焊盘时可给 None。
+    work: 工作目录，用来把 shape symbol 目录挂进 psmpath（用户 pcbenv 的 env 把
+        psmpath 整体覆盖成他自己的库目录，进程环境变量根本读不到，实测）。
     """
     lines = [';;; Allegro 无界面批量建封装（由 lcsc3d 生成）', '(progn',
              '  (axlMsgPut "BATCH_START")']
+    if work is not None:
+        lines.append(
+            '  (axlMsgPut (strcat "PSMPATH -> " (axlSetVariable "psmpath" (strcat %s ";. symbols"))))'
+            % _skill_str(work))
+    if shape_template is not None:
+        # 每件 .il 里的 cw_shapes() 给出多边形顶点；先在 Shape 图纸里逐个画出来编译成
+        # .ssm，后面的 padstack 才能用 ?figure 引用。注意 cw_build 在 SHAPE 图纸里会
+        # 自行空转，所以 load 是安全的。
+        lines += [
+            '  (axlMsgPut "SHAPE_START")',
+            '  (foreach il (list %s)' % ' '.join(_skill_str(p) for _n, p in designs),
+            '    (errset (axlOpenDesignForBatch %s "wf") t)' % _skill_str(shape_template),
+            '    (errset (load il) t)',
+            '    (let (shs)',
+            '      (setq shs (car (errset (cw_shapes) t)))',   # errset 会把返回值再套一层列表
+            '      (foreach sh shs',
+            '        (when (and (listp sh) (stringp (car sh)))',
+            '          (errset (progn',
+            '            (axlOpenDesignForBatch %s "wf")' % _skill_str(shape_template),
+            '            (axlDBChangeDesignExtents (nth 2 sh))',
+            '            (let (p) (setq p (car (errset (axlPathStart (nth 1 sh) 0.0) t)))',
+            '              (when p (axlDBCreateShape p t "ETCH/TOP")))',
+            '            (axlMsgPut (sprintf nil "SHAPE %%s -> %%L" (car sh)',
+            '              (axlCompileSymbol ?symbol (car sh) ?type "shape")))) t)))))',
+            '  (axlMsgPut "SHAPE_END")',
+        ]
     for name, part_il in designs:
         lines += [
             '  (axlMsgPut (sprintf nil "PART_OPEN %%s" %s))' % _skill_str(name),
@@ -233,12 +281,19 @@ def convert_batch(items, out_dir, allegro=None, template=None, root=None,
     try:
         template = work / TEMPLATE_NAME
         shutil.copyfile(template_src, template)
+        # 有 .ssm 需求才复制 Shape 模板：它只在多边形焊盘时用得上；缺模板不该毁掉普通封装
+        try:
+            shape_src = work / SHAPE_TEMPLATE_NAME
+            shutil.copyfile(shape_template_path(), shape_src)
+        except (AllegroBatchError, OSError):
+            shape_src = None
         designs = []
         for name, text in items:
             part_il = work / ('%s.il' % name)
             part_il.write_text(text, encoding='utf-8')
             designs.append((name, part_il))
-        (work / 'auto.il').write_text(build_batch_il(designs, template), encoding='utf-8')
+        batch = build_batch_il(designs, template, shape_src, work)
+        (work / 'auto.il').write_text(batch, encoding='utf-8')
         done, journal, _out = _run_batch(exe, work, timeout, root_path, 'BATCH_END', check)
 
         found, pads = _collect(work, [name for name, _t in items])
@@ -272,6 +327,14 @@ def convert_batch(items, out_dir, allegro=None, template=None, root=None,
             shutil.copyfile(pad, target)
             for result in results:
                 result.pads.append(target)
+        # shape symbol 是库级资产（名字 fig_<padstack>），跟着引脚一起给到库里
+        figures = sorted(work.glob('*.ssm'))
+        for ssm in figures:
+            target = out_dir / ssm.name
+            shutil.copyfile(ssm, target)
+            for result in results:
+                if target not in result.figures:
+                    result.figures.append(target)
         return results
     finally:
         if not keep:

@@ -107,7 +107,8 @@ def _compile_footprints(options, root, written, results, errors, check):
             for part in parts:
                 errors[(part, 'CADENCE_FOOTPRINT')] = '封装编译失败：' + item.message
             continue
-        files = [path for path in (item.dra, item.psm) if path] + list(item.pads)
+        files = [path for path in (item.dra, item.psm) if path] + list(item.pads) \
+            + list(getattr(item, 'figures', []) or [])
         note = '已编译 .dra/.psm/.pad' if item.drc_clean else '已编译 .dra/.psm/.pad（DRC 有报错，建议在 Allegro 里复核）'
         for part in parts:
             result = next((r for r in results if r.part == part), None)

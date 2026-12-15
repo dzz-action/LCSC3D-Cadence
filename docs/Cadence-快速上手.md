@@ -22,6 +22,10 @@
 `.dra` 是封装图纸，`.psm` 是编译后的符号供 PCB 调用，`.pad` 是焊盘栈。三者加 `.il` 一起放在
 同一个目录、并把该目录配进 `pcbenv/env` 的 `psmpath` / `padpath` / `devpath`，就是一个自包含的库目录。
 
+带异形（多边形）焊盘的器件还会多出 `fig_<padstack>.ssm`——这是 shape symbol，多边形焊盘的轮廓就
+存在里面。它必须和 `.pad` 放在同一个库目录里：`pcbenv/env` 里的 `psmpath` 要包含该目录，否则打开
+封装时焊盘会解析不到（`SPMHDB-273`）。
+
 ## A. 应用内一键生成（推荐）
 
 1. `导出到` 选 **Cadence Allegro**。

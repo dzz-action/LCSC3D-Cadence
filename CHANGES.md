@@ -55,10 +55,12 @@ AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条�
 **封装（`.dra` / `.psm` / `.pad`，Allegro）**
 
 - padstack：圆形 `CIRCLE`、正方形 `SQUARE`、矩形 `RECTANGLE`；通孔带钻孔与 BOTTOM 层
+- 异形（多边形）焊盘：走 shape symbol —— 顶点编译成 `fig_<padstack>.ssm`，padstack 用 `?figure` 引用；
+  `.ssm` 与 `.dra/.psm/.pad` 一起交付，实测 GUI 里轮廓与立创一致
 - 引脚：位置、编号、旋转
 - 丝印：直线、折线、多边形、圆/椭圆（32 段近似）、圆点
 - Place Bound、位号文本、`axlCompileSymbol` 出 `.psm`
-- 形状缺口：圆形焊盘退化成方形、异形（多边形）焊盘退化成矩形 —— 见 CI-001 / CI-002
+- 形状缺口：八角焊盘仍按矩形导出 —— 见 CI-003（可直接复用多边形的 shape symbol 通道）
 
 **驱动**
 
@@ -78,6 +80,14 @@ AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条�
 8. `-nograph` 批处理不能等 Allegro 自己退出，要按 journal 轮询再强杀；每次启动都会留下一个 `AlgIPC.exe` 空转
 9. 模板 `.dra` 必须复制到工作目录再用，直接用被 GUI 占用的 `.dra` 会 `Failed to open design since it is locked`
 10. Capture 的 `Place Part → Add Library` 按钮是自绘控件，无法用 UI 自动化点；`axlDBCreateSymbol` 只接受 refdes，无法凭空建件
+11. Shape 图纸默认范围极小，画多边形前必须 `axlDBChangeDesignExtents`，否则 `axlDBCreateShape`
+    报 `(SPMHA1-68) Line segments are outside of the extents` 并返回 nil
+12. 多边形轮廓不闭合会报 `(SPMHDB-190) SHAPE boundary is illegal` / `(SPMHA1-273) Shape intersects with itself`，
+    编译出的 `.ssm` 也是空的；发送顶点时必须首尾同点
+13. `axlDesignType(nil)` 对所有 `.dra` 都返回 `"SYMBOL"`，细分类型要用 `axlDesignType(t)`（`"PACKAGE"` / `"SHAPE"`）
+14. `errset` 的返回值会再套一层列表，`(foreach x (errset (f) t) …)` 遍历到的是"结果列表"本身，要 `(car (errset …))`
+15. Allegro 的 `psmpath` 以 `pcbenv\env` 为准（用户写了 `set psmpath = …` 就是整体覆盖），
+    进程环境变量 `PSMPATH` 不起作用，要 `axlSetVariable "psmpath"` 在会话里追加
 
 ## 六、修复记录
 
@@ -100,6 +110,24 @@ AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条�
   `olb.xsd` 中没有 unit 字段，只能从真实库取证
 - 新增回归 `test_multi_unit_symbol_written_as_lettered_libparts`、`test_single_unit_symbol_keeps_plain_name`
   （删除原先断言"多单元必须被拒"的用例）；实机验收见 `KNOWN-ISSUES.md` CI-005
+
+**CI-002 异形（多边形）焊盘退化成矩形（已修）**
+
+- `writer_skill.py`：新增 `padstack_names()`（同名不同轮廓补 4 位哈希后缀）、`figure_name()`、
+  `shape_symbols()`；`_pad_frame()` 支持 `?figure "fig_xxx"`；`generate_il()` 顶部多出 `cw_shapes()`
+  纯数据函数（顶点换算成模板单位 mil 并首尾闭合）
+- `writer_skill.py`：`cw_build()` 的图纸类型判断补上 `axlDesignType(t) == "PACKAGE"`。
+  原来只判 `axlDesignType(nil) == "SYMBOL"`，而它对 Shape 图纸同样返回 `"SYMBOL"`，
+  会让封装脚本在 Shape 图纸里跑起来，往 `PACKAGE GEOMETRY` 画东西报 `SPMHDB-182`
+- `allegro_batch.py`：新增 `shape_template_path()`；`build_batch_il()` 增加 **shape 阶段**
+  （开 Shape 模板 → 撑图纸范围 → 画多边形 → `axlCompileSymbol(?type "shape")`），
+  并在会话开头 `axlSetVariable "psmpath"` 追加工作目录（用户 `pcbenv\env` 会把 `psmpath` 整体覆盖，
+  进程环境变量无效）；`.ssm` 随结果一起复制进库目录（`FootprintResult.figures`）
+- `cadence_export.py`：`.ssm` 计入导出文件清单
+- 新增 `templates/_shape_template.dra`（Allegro GUI 建的**真 Shape 类型**空白图纸；用 Package 模板
+  + `axlSetSymbolType` 转出来的 `.ssm` 一律被 `axlDBCreatePadStack` 判 `SPMHDB-273`）
+- 新增回归 `test_polygon_pad_written_as_shape_symbol`、`test_polygon_same_bbox_different_outline_gets_distinct_names`；
+  实机验收见 `KNOWN-ISSUES.md` CI-002
 
 ## 七、环境与版本要求
 

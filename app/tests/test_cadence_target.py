@@ -180,6 +180,50 @@ class CadenceTargetTest(unittest.TestCase):
         self.assertNotIn("?figure 'SQUARE", text)
         self.assertIn('?figure \'RECTANGLE', text)
 
+    def test_polygon_pad_written_as_shape_symbol(self):
+        """异形（多边形）焊盘：走 shape symbol —— 先出 cw_shapes 顶点表，padstack 用 ?figure 引用。
+
+        实测 17.4：轮廓不闭合会在编译 .ssm 时报 SPMHDB-190 / SPMHA1-273，
+        padstack 随后 SPMHDB-273 加载失败，所以首点必须重复闭合。
+        """
+        ring = [(-0.76, -1.71), (0.76, -1.71), (0.76, -0.60), (0.30, -0.60),
+                (0.30, 0.60), (-0.30, 0.60), (-0.30, -0.60), (-0.76, -0.60)]
+        import types
+        from lcsc3d.eda.cadence import ir, writer_skill
+        pad = ir.Pad(number='1', shape=ir.PadShape.POLYGON, w=1.52, h=2.31,
+                     x=0.0, y=0.0, points=[ir.Point(x, y) for x, y in ring])
+        footprint = ir.Footprint(name='CHK-POLY', pads=[pad])
+        comp = types.SimpleNamespace(mpn='CHK', part='CHK', lcsc='C000000',
+                                     footprint=footprint)
+
+        names = writer_skill.padstack_names(footprint.pads)
+        figure = writer_skill.figure_name(names[id(pad)])
+        shapes = writer_skill.shape_symbols(comp)
+        self.assertEqual([s[0] for s in shapes], [figure])
+
+        text = writer_skill.generate_il(comp)
+        self.assertIn('(defun cw_shapes ()', text)
+        self.assertIn(f'(list "{figure}"', text)
+        self.assertIn(f'?figure "{figure}" ?figureSize 1.5200:2.3100', text)
+        # 闭合：顶点表首尾同点（-0.76,-1.71 → mil）
+        first = '-29.9213:-67.3228'
+        self.assertEqual(text.count(first), 2)          # 首尾各一次 = 已闭合
+        ring_line = next(line for line in text.splitlines() if first in line)
+        self.assertTrue(ring_line.strip().startswith('(list -29.9213:-67.3228'))
+        self.assertTrue(ring_line.strip().endswith('-29.9213:-67.3228)'))
+
+    def test_polygon_same_bbox_different_outline_gets_distinct_names(self):
+        """两个外框一样、轮廓不同的多边形不能撞同一个 padstack 名。"""
+        from lcsc3d.eda.cadence import ir, writer_skill
+        a = ir.Pad(number='1', shape=ir.PadShape.POLYGON, w=1.0, h=1.0, x=0.0, y=0.0,
+                   points=[ir.Point(-0.5, -0.5), ir.Point(0.5, -0.5), ir.Point(0.0, 0.5)])
+        b = ir.Pad(number='2', shape=ir.PadShape.POLYGON, w=1.0, h=1.0, x=2.0, y=0.0,
+                   points=[ir.Point(1.5, -0.5), ir.Point(2.5, -0.5), ir.Point(2.0, 0.5)])
+        names = writer_skill.padstack_names([a, b])
+        self.assertNotEqual(names[id(a)], names[id(b)])
+        self.assertEqual(names[id(a)], 'smd_p100x100')
+        self.assertTrue(names[id(b)].startswith('smd_p100x100_'))
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
