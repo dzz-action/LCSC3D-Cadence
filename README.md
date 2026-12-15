@@ -9,13 +9,47 @@
 
 > ## 这是 Cadence 分支（fork）
 >
-> 在原有 AD / KiCad 导出之外，新增第三条目标：**OrCAD Capture 符号库（`.olb`）** 与 **Allegro 封装（`.dra` / `.psm` / `.pad`）**。
+> **一句话**：把立创商城（LCSC / 立创 EDA）的元件，一键变成 Cadence 能直接用的符号库与封装库 —— 不用手画符号，不用手摆焊盘。
 >
-> - 上游：[Travelerrrrrr/LCSC3D](https://github.com/Travelerrrrrr/LCSC3D) 基线 **v2.5.1**，许可 **AGPL-3.0**（本分支继承，见 `LICENSE` 与 `NOTICE`）
-> - **环境要求：Cadence SPB 17.4**（OrCAD Capture + Allegro，实测于 17.4 **S039**）；17.2 / 16.6 / 23.1 均**未验证**，不保证可用
-> - 改了什么：[`CHANGES.md`](CHANGES.md) —— 新增 17 个文件、修改 3 个文件，AD / KiCad 路径未动
-> - 还缺什么：[`KNOWN-ISSUES.md`](KNOWN-ISSUES.md) —— 圆形焊盘变方形、异形焊盘退化等
-> - Cadence 上手：[`docs/Cadence-快速上手.md`](docs/Cadence-快速上手.md)
+> 上游 LCSC3D 打通的是「立创 → Altium Designer / KiCad」，这个分支补上第三条并联目标：**立创 → Cadence（OrCAD Capture + Allegro）**。
+>
+> **能导出什么**
+>
+> | 产物 | 格式 | 怎么用 |
+> | --- | --- | --- |
+> | 符号库 | `.olb` | Capture `Place Part → Add Library` 直接加载 |
+> | 封装脚本 | `.il` | Allegro 里 `skill load` 一次，自动建封装 |
+> | 封装三件套 | `.dra` / `.psm` / `.pad` | 自包含封装库，配好 `psmpath` / `padpath` / `devpath` 即可用 |
+> | 3D 模型 | STEP | 需在 Allegro 里手工映射：`Setup → Step Package Mapping` |
+>
+> 符号与三件套都能在应用里一次点出来；整批 `.il` 只启动 **一次** Allegro 编译，多器件一起出。
+>
+> **环境要求**
+>
+> - Cadence SPB **17.4**（OrCAD Capture + Allegro 都要装），实测 **17.4 S039**
+> - 17.2 / 16.6 / 23.1 **未验证**，不保证可用（原因见 [`KNOWN-ISSUES.md`](KNOWN-ISSUES.md) 的 CI-010）
+> - 装在非默认目录时设 `SPB_ROOT`（符号编译）/ `CDSROOT`（封装编译）
+> - 不需要安装 Altium Designer 或 KiCad
+>
+> **快速开始**
+>
+> ```bat
+> pip install -r app\requirements.txt
+> python app\main.py
+> ```
+>
+> `导出到` 选 Cadence Allegro，勾「符号库 .olb」「封装 .il」「直接出 .dra/.psm/.pad」，选好目录开始导出。命令行批量与手工兜底见 [`docs/Cadence-快速上手.md`](docs/Cadence-快速上手.md)。
+>
+> **现状与边界**
+>
+> - 已闭环：符号（折线 / 多边形 / 圆弧、空心本体、pin1 方位修正）、封装（padstack / 引脚 / 丝印 / Place Bound / 位号 / `axlCompileSymbol` 出 `.psm`）
+> - **两条 P0 未修**：圆形焊盘被导出成方形、异形焊盘退化成矩形 → BGA 类器件当前不可用
+> - 未支持：多 unit 符号、封装过孔、八角焊盘（按矩形导出）、3D 自动映射
+> - 完整台账（9 条，含根因所在文件与行号）：[`KNOWN-ISSUES.md`](KNOWN-ISSUES.md)
+>
+> **与上游的关系**
+>
+> 基于 [Travelerrrrrr/LCSC3D](https://github.com/Travelerrrrrr/LCSC3D) **v2.5.1**，继承 **AGPL-3.0**（见 `LICENSE`、`NOTICE`）。改动是纯增量的：**新增 17 个文件、修改 3 个文件、删除 0 个**，AD / KiCad 代码路径一行未动，逐文件清单见 [`CHANGES.md`](CHANGES.md)。
 >
 > 以下正文来自上游，对 AD / KiCad 目标仍然有效。
 
