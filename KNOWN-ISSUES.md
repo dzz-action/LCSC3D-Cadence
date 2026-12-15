@@ -88,11 +88,36 @@ smd_e50x30.pad  → CIRCLE: False  RECTANGLE: True
    `CIRCLE` / `SQUARE` / `RECTANGLE` 三种 figure，`FIGURE` 表（`writer_skill.py:23-28`）里也没有 `POLYGON` 项。
 3. 结果：多边形焊盘被当成同尺寸矩形画出来；如果多边形焊盘的 `size` 为空，还会退化成按另一轴向取值的矩形。
 
-**修复方案**：Allegro 支持多边形 padstack（shape 型焊盘）。需要在 `writer_skill.py` 增加
-`axlDBCreateShape` / 多边形 padstack 的生成分支，并验证 `.pad` 落盘后的 GRAPHIC 数据正确。
-在修好之前，建议**保留告警**而不是静默画矩形。
+**修复方案**：Allegro 的多边形焊盘只能走 **shape symbol（`.ssm`）+ padstack 的 `?figure "ssm名"`**，
+官方文档在 `axlDBCreatePadStack` 的 `figure` 参数里写明：
 
-**复现**：取带异形散热焊盘的器件（如 TSSOP-38 带 EP 的功率器件）导出封装，对比立创网页上的焊盘轮廓。
+> For shape symbol use the name of the ssm (minus extension and path) to figure. … the symbol must
+> be located through PADPATH. Also the `?figureSize` attribute must be the extents of the symbol or larger.
+
+**2026-12-15 实测进展（卡在哪一步）**：
+
+- `axlSetSymbolType "shape"` + `axlPathStart(整串点) → axlDBCreateShape(path t "ETCH/TOP")` +
+  `axlCompileSymbol(?symbol "xxx" ?type "shape")` 这条路**可以无界面跑通**，确实落出一个 `.ssm`
+  （约 10 KB）。要点：`axlPathStart` 必须传**整串点**，只传一个点会返回 nil，随后 `axlPathLine`
+  拿到 nil 会让脚本报错、`axlShell "exit"` 执行不到，Allegro 就挂住（表现为 journal 0 字节）。
+- 但把这个 `.ssm` 交给 `axlDBCreatePadStack(?figure "xxx")` 时被拒：
+
+  ```
+  ERROR(SPMHDB-273): Unable to load shape symbol chk_therm (Check PSMPATH setting for this symbol).
+  *WARNING* (axlDBCreatePadStack): Illegal figure type or shape name "chk_therm"
+  ```
+
+  把同一个 `.ssm` 放进站点目录 `share\pcb\pcb_lib\symbols\`（必然在搜索路径里）仍然同样报错，
+  说明**不是路径问题，是文件本身不被当成合法的 pad shape**：用 Package 模板 + `axlSetSymbolType`
+  现场转出来的图纸，存成的 `.ssm` 内部类型恐怕仍是 package symbol。
+
+**下一步（需要一次 GUI）**：用 Allegro 的 `File → New → Shape Symbol` 建一份**真正的 shape 类型
+空白图纸**，存成 `templates/_shape_template.dra`。之后复用现有批处理套路：复制模板 → 清空 →
+`axlDBCreateShape` 画多边形 → `axlCompileSymbol(?type "shape")` → padstack 用 `?figure "<ssm名>"`
+引用，同时把工作目录加进 `PSMPATH`。
+
+**复现**：取带异形散热焊盘的器件（如 VSON-10 的 `smd_p152x342`，1.52×3.42 带凸耳）导出封装，
+对比立创网页上的焊盘轮廓。
 
 **影响**：散热焊盘面积与形状失真，影响热设计与 DRC（可能与相邻焊盘间距判定不符）。
 
