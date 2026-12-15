@@ -141,12 +141,14 @@ AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条�
 - 新增回归 `test_reference_and_value_hug_body`、`test_tight_body_hides_pin_names`、
   `test_big_body_bbox_covers_pins`
 
-**CI-012 超大符号左侧引脚在编辑器里移不出来（已修一半）**
+**CI-012 超大符号左侧引脚在编辑器里移不出来（回滚了错误尝试）**
 
-- `writer_olb.py`：`SymbolBBox` 现在默认把引脚端头圈进去（`bbox_pins` 默认 True）。Capture 符号
-  编辑器的横向滚动被夹在 BBox 边界上，BBox 只圈本体时，伸出本体的那 2.54 mm 引脚永远滚不出来
-- 剩下的一半是编辑器限制：单块 5 × 4 英寸以上的符号仍会被画布裁掉，缩放下限 21% 也救不了，
-  详见 `KNOWN-ISSUES.md` CI-012
+- 曾把 `SymbolBBox` 默认改成圈到引脚端头（`bbox_pins=True`），想借此让编辑器滚到伸出本体的引脚。
+  用户实测立刻发现**右侧引脚的名字与编号左右互换**：名字被画到本体外、编号挤进本体内侧
+- A/B 复核（同一份图形，只有 BBox 不同）确认是 BBox 引起的，已回滚为"BBox 只圈本体"，
+  并用当前代码重编 `GCMP5.olb` 目视确认右侧名字回到本体内、编号在本体外
+- 超大符号在编辑器里看不全这件事本身仍是编辑器限制（画布固定大小 + 缩放 21% 下限），
+  真解只能拆 section，详见 `KNOWN-ISSUES.md` CI-012
 
 ## 七、环境与版本要求
 

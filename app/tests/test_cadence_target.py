@@ -274,15 +274,15 @@ class CadenceTargetTest(unittest.TestCase):
         self.assertEqual(numbers, '1')    # 引脚号照旧
         bbox = view.find('SymbolBBox').find('Defn')
         unit = ir.XML_UNIT
-        # BBox 圈到引脚外端（±5.08 mm），否则 Capture 编辑器会把引脚伸出本体那一截裁掉
-        self.assertAlmostEqual(int(bbox.get('x1')) * unit, -5.08, places=1)
-        self.assertAlmostEqual(int(bbox.get('x2')) * unit, 5.08, places=1)
+        # BBox 只圈本体（±2.54 mm），圈到引脚会让右侧引脚名跑到本体外
+        self.assertAlmostEqual(int(bbox.get('x1')) * unit, -2.54, places=1)
+        self.assertAlmostEqual(int(bbox.get('x2')) * unit, 2.54, places=1)
 
-    def test_big_body_bbox_covers_pins(self):
-        """大本体（方框符号）：BBox 要圈到引脚端头，否则编辑器滚不到引脚。
+    def test_big_body_keeps_bbox_on_body(self):
+        """大本体（方框符号）：BBox 只圈本体。
 
-        实测 17.4：BBox 之外的内容在符号编辑器里被硬裁，且滚到 BBox 边界就夹住不动
-        （FPGA 单元左侧那 2.54 mm 引脚就是这么"移不出来"的）。
+        实测 17.4：BBox 一旦圈到引脚端头，右侧引脚的名与号就会左右互换
+        （名字被画到本体外、编号挤进本体内侧），见 KNOWN-ISSUES.md CI-012。
         """
         from lcsc3d.eda.cadence import ir, writer_olb
         body = ir.BodyRect(-11.43, -13.97, 11.43, 13.97, fill=0)
@@ -294,7 +294,7 @@ class CadenceTargetTest(unittest.TestCase):
         view = next(root.iter('NormalView'))
         bbox = view.find('SymbolBBox').find('Defn')
         unit = ir.XML_UNIT
-        self.assertAlmostEqual(int(bbox.get('x1')) * unit, -13.97, places=1)  # 本体 -11.43 - 2.54
+        self.assertAlmostEqual(int(bbox.get('x1')) * unit, -11.43, places=1)
         self.assertAlmostEqual(int(bbox.get('y2')) * unit, 13.97, places=1)
         self.assertEqual(view.find('IsPinNamesVisible').find('Defn').get('val'), '1')
 
