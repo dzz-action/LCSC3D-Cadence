@@ -221,7 +221,7 @@ def start(window, destination):
             dialog.section_buttons[3].click()
             assert dialog.star_button.isVisible() and dialog.sponsor_button.isVisible()
             dialog.star_button.click()
-            assert report['opened_repository'] == 'https://github.com/Travelerrrrrr/LCSC3D'
+            assert report['opened_repository'] == 'https://github.com/dzz-action/LCSC3D-Cadence'
             dialog.store_proxy_combo.setCurrentIndex(1)
             dialog.sponsor_button.click()
             QApplication.processEvents()

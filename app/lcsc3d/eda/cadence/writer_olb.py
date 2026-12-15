@@ -7,18 +7,15 @@
 """
 from __future__ import annotations
 
-import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import List
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from .ir import (  # noqa: E402
+from lcsc3d.eda.cadence.ir import (
     BodyEllipse, BodyPolygon, BodyPolyline, BodyRect, Component, Orientation, Pin, Point, Text,
     XML_UNIT,
 )
-from .naming import allegro_name  # noqa: E402
+from lcsc3d.eda.cadence.naming import allegro_name
 
 # 24 个默认字体，index 与 SymbolDisplayProp/PropFont 对应。height 单位未定（见规格书 §10.1），
 # 这里照 17.4 自己的默认值分布写：0-2、5-16 为 -9；3-4、17-23 为 8。

@@ -1,11 +1,11 @@
 # 本分支相对上游的改动
 
 - 上游项目：[Travelerrrrrr/LCSC3D](https://github.com/Travelerrrrrr/LCSC3D)
-- 基线版本：**v2.5.1**（`main` 分支，`app/version_info.txt` 为 2.5.1）
+- 基线版本：**v2.5.1**（`main` 分支，上游 `app/version_info.txt` 原为 2.5.1；本分支现发布为 2.6.0）
 - 上游许可：**AGPL-3.0**（本分支继承，见 `LICENSE`；修改声明见 `NOTICE`）
 
-按文件逐项与上游 v2.5.1 比对：**新增 17 个文件、修改 3 个文件、删除 0 个**。
-AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条目标。
+Cadence 功能接入按文件逐项与上游 v2.5.1 比对：**新增 17 个文件、修改 3 个上游文件、删除 0 个**。
+AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条目标。v2.6.0 另同步了程序版本、发行文档、仓库入口与自动更新源，并补齐 Cadence 英文界面和相关回归测试。
 
 ## 一、新增：Cadence 目标层（`app/lcsc3d/eda/cadence/`）
 
@@ -35,7 +35,7 @@ AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条�
 | `docs/Cadence适配器.md` | 数据流、映射约定、实测结果、边界 |
 | `docs/Cadence-快速上手.md` | 一键出三件套的实机流程（应用内 / 命令行 / 手工兜底） |
 
-## 三、修改上游文件（仅 3 个）
+## 三、Cadence 功能接入修改的上游文件（3 个）
 
 | 文件 | 改动 |
 | --- | --- |

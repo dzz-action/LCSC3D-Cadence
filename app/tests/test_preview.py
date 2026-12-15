@@ -145,7 +145,8 @@ window.loadLcscPart(__PART_JSON__, __REVISION_JSON__);
                           'kicad_library_mode', 'kicad_append_targets', 'keep_kicad_symbols', 'keep_kicad_footprints',
                           'keep_schlib', 'keep_pcblib', 'schlib_target', 'pcblib_target', 'project_path',
                           'library_mode', 'symbol_style', 'keep_individual', 'individual_directory', 'project_model_directory',
-                          'project_schlib_directory', 'project_pcblib_directory', 'project_schlib_name', 'project_pcblib_name'})
+                          'project_schlib_directory', 'project_pcblib_directory', 'project_schlib_name', 'project_pcblib_name',
+                          'cadence_symbol', 'cadence_footprint', 'cadence_compile', 'cadence_library_name'})
 
     def assert_stable(self, hwnd, events, geometry, maximized=False):
         self.assertEqual(int(self.window.winId()), hwnd, 'Preview recreated the native window')
@@ -974,7 +975,8 @@ window.loadLcscPart(__PART_JSON__, __REVISION_JSON__);
                           'kicad_library_mode', 'kicad_append_targets', 'keep_kicad_symbols', 'keep_kicad_footprints',
                           'keep_schlib', 'keep_pcblib', 'schlib_target', 'pcblib_target', 'project_path',
                           'library_mode', 'symbol_style', 'keep_individual', 'individual_directory', 'project_model_directory',
-                          'project_schlib_directory', 'project_pcblib_directory', 'project_schlib_name', 'project_pcblib_name'})
+                          'project_schlib_directory', 'project_pcblib_directory', 'project_schlib_name', 'project_pcblib_name',
+                          'cadence_symbol', 'cadence_footprint', 'cadence_compile', 'cadence_library_name'})
         self.window.path_input.setText(str(Path(self.directory.name) / 'models'))
         captured = []
         def download(part, options, api, progress, **kwargs):

@@ -12,7 +12,7 @@ import math
 from lcsc3d.core.errors import EdaError
 from lcsc3d.eda.eda_ir import Graphic, Pad, Pin, Via, graphic_paths
 
-from .ir import (
+from lcsc3d.eda.cadence.ir import (
     BodyEllipse, BodyPolygon, BodyPolyline, BodyRect, Component as CadenceComponent,
     Footprint as CadenceFootprint, Orientation, Pad as CadencePad, PadShape, Pin as CadencePin,
     PinType, Point, Symbol as CadenceSymbol, SymbolUnit as CadenceUnit, Text as CadenceText,

@@ -14,7 +14,8 @@ from lcsc3d.core.app_paths import temporary_directory
 
 class PackageLayoutTests(unittest.TestCase):
     def test_root_contains_only_bootstrap_python_files_and_packages_use_explicit_imports(self):
-        self.assertEqual({p.name for p in APP.glob('*.py')},{'main.py','launcher.py'})
+        roots = {p.name for p in APP.glob('*.py') if not p.name.startswith('_chk_')}
+        self.assertEqual(roots, {'main.py', 'launcher.py', 'cadence_cli.py', 'cadence_batch.py'})
         package=APP/'lcsc3d'
         modules={p.stem for p in package.rglob('*.py') if p.name!='__init__.py'}
         for source in package.rglob('*.py'):

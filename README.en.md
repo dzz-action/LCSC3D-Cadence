@@ -7,31 +7,37 @@
 
 [简体中文](README.md) | **English**
 
-# LCSC3D: Embedded 3D Models and AD / KiCad Library Export
+> ## Cadence fork
+>
+> This fork adds a third export target alongside Altium Designer and KiCad: **LCSC → Cadence (OrCAD Capture + Allegro)**. It generates `.olb` symbol libraries, `.il` footprint scripts and `.dra/.psm/.pad` footprint libraries, including multi-unit symbols and polygon-pad shape symbols.
+>
+> Cadence SPB **17.4 S039** has been tested; other Cadence versions are unverified. Footprint vias and automatic 3D mapping are not yet supported, and octagonal pads are exported as rectangles with a warning. See the [Cadence quick start](docs/Cadence-快速上手.md) and [known issues](KNOWN-ISSUES.md).
 
-[![Release](docs/images/release-badge.svg)](https://github.com/Travelerrrrrr/LCSC3D/releases/latest)
-[![Windows build](https://github.com/Travelerrrrrr/LCSC3D/actions/workflows/windows.yml/badge.svg)](https://github.com/Travelerrrrrr/LCSC3D/actions/workflows/windows.yml)
-[![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6)](https://github.com/Travelerrrrrr/LCSC3D/releases/latest)
+# LCSC3D: Embedded 3D Models and AD / KiCad / Cadence Library Export
+
+[![Release](docs/images/release-badge.svg)](https://github.com/dzz-action/LCSC3D-Cadence/releases/latest)
+[![Windows build](https://github.com/dzz-action/LCSC3D-Cadence/actions/workflows/windows.yml/badge.svg)](https://github.com/dzz-action/LCSC3D-Cadence/actions/workflows/windows.yml)
+[![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6)](https://github.com/dzz-action/LCSC3D-Cadence/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 [![Support LCSC3D](https://img.shields.io/badge/Support-LCSC3D-087AF5)](docs/sponsorship.md)
 
-**Find parts through LCSC search, mainland account favorites or C-numbers, and export AD / KiCad symbols and footprints with attached 3D models in batches. Download original STEP / OBJ files separately when needed.**
+**Find parts through LCSC search, mainland account favorites, cart, orders or C-numbers, and export AD / KiCad symbols and footprints with attached 3D models in batches. Generate Cadence `.olb` symbol libraries and Allegro footprint libraries, or download original STEP / OBJ files separately.**
 
-LCSC3D is a portable Windows tool for hardware development, PCB design and mechanical fit checks. Download and run `LCSC3D.exe`; no Python installation is required. Generating libraries does not require the target EDA software to be installed.
+LCSC3D is a portable Windows tool for hardware development, PCB design and mechanical fit checks. Download and run `LCSC3D.exe`; no Python installation is required. AD / KiCad library generation does not require the target EDA software; Cadence symbol and footprint compilation requires a local Cadence SPB installation.
 
 **3D models are attached to footprints by default.** AD PcbLib and KiCad 9/10 footprints embed STEP models, keeping the model with the library file. KiCad 8 uses portable external models. The original STEP size is preserved and the source placement anchor is converted before applying the official pose.
 
-**[Download for Windows](https://github.com/Travelerrrrrr/LCSC3D/releases/latest/download/LCSC3D.exe)** · [Full source package](https://github.com/Travelerrrrrr/LCSC3D/releases/latest/download/LCSC3D.zip) · [User guide (Chinese)](app/README.md) · [Report an issue](https://github.com/Travelerrrrrr/LCSC3D/issues)
+**[Download for Windows](https://github.com/dzz-action/LCSC3D-Cadence/releases/latest/download/LCSC3D.exe)** · [Full source package](https://github.com/dzz-action/LCSC3D-Cadence/releases/latest/download/LCSC3D.zip) · [User guide (Chinese)](app/README.md) · [Report an issue](https://github.com/dzz-action/LCSC3D-Cadence/issues)
 
 ![LCSC3D workspace: Type-C 3D preview, enabled footprint model binding, Messages navigation and download progress](docs/images/2.4.0-release/main.png)
 
 ## Quick start
 
-1. Download `LCSC3D.exe` from [Releases](https://github.com/Travelerrrrrr/LCSC3D/releases/latest) and run it on Windows 10/11 x64.
+1. Download `LCSC3D.exe` from [Releases](https://github.com/dzz-action/LCSC3D-Cadence/releases/latest) and run it on Windows 10/11 x64.
 2. For English, open **设置 → 外观 → 语言 / Language**, select **English**, and click **保存 / Save**. Search through **LCSC International** and add checked products to the download list, or enter `C2040, C20197, C456013` and click **Load list**.
 3. Click a part to preview it, check the parts to export, and choose an output folder.
-4. Choose **Altium Designer / KiCad** under **Export to** and select model and library formats. Enable **Lib → Merge** to combine libraries and set their names independently.
-5. Click **Download**, then **Part folder**. Open SchLib / PcbLib in AD, or add the symbol file and footprint directory through KiCad's library managers.
+4. Choose **Altium Designer / KiCad / Cadence Allegro** under **Export to** and select model and library formats. For AD / KiCad, enable **Lib → Merge** to combine libraries; for Cadence, optionally generate `.dra/.psm/.pad` directly.
+5. Click **Download**, then **Part folder**. Open SchLib / PcbLib in AD, add the symbol file and footprint directory through KiCad's library managers, or load the `.olb` in Capture and configure Allegro library paths.
 
 **Merging again uses the current selection.** Normal and merged AD / KiCad exports replace same-name libraries after successful generation. KiCad replaces the entire same-name `.pretty` directory, removing old members. Include every part you want to retain. Both targets offer **Lib → Append** to preserve existing libraries and add parts, generate project libraries, or import specified libraries directly from the configuration page.
 
@@ -213,7 +219,7 @@ Preview and export assist selection and design. Check pins, electrical types, di
 Development environment: Windows x64 and Python 3.12.
 
 ```powershell
-git clone https://github.com/Travelerrrrrr/LCSC3D.git
+git clone https://github.com/dzz-action/LCSC3D-Cadence.git
 cd LCSC3D
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r app/requirements-test.txt
@@ -226,7 +232,7 @@ Run `app/build.ps1` to test and build the portable application. See the [contrib
 
 Project code uses [AGPL-3.0-or-later](LICENSE); dependency attribution is in the [third-party notices](app/licenses/THIRD-PARTY.md). Symbols, footprints and models come from the [JLCEDA Official Library](https://lceda.cn/) and the [EasyEDA Official Library](https://easyeda.com/). The software license does not replace the component data's copyright or usage terms.
 
-Report problems through [Issues](https://github.com/Travelerrrrrr/LCSC3D/issues), including the C-number, version, selected formats, error and screenshots. Stars and [voluntary sponsorship](docs/sponsorship.md) are welcome.
+Report problems through [Issues](https://github.com/dzz-action/LCSC3D-Cadence/issues), including the C-number, version, selected formats, error and screenshots. Stars and [voluntary sponsorship](docs/sponsorship.md) are welcome.
 
 ## Acknowledgments
 

@@ -23,7 +23,7 @@ from lcsc3d.ui.backup_ui import BackupPanel
 from lcsc3d.ui.branding import BrandLogo
 
 
-REPOSITORY_URL = 'https://github.com/Travelerrrrrr/LCSC3D'
+REPOSITORY_URL = 'https://github.com/dzz-action/LCSC3D-Cadence'
 SPONSORSHIP_DIRECTORY = (Path(getattr(sys, '_MEIPASS', SOURCE_APP_DIR.parent))
                          / 'docs' / 'images' / 'sponsorship')
 

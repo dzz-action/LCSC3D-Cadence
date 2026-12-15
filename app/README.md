@@ -1,8 +1,17 @@
-# LCSC3D 2.5.0 使用说明
+# LCSC3D 2.6.0 使用说明
 
-2.5.0 延续 KiCad“追加”功能，沿用 AD 的配置流程，支持追加已有符号库、封装库，以及将库导入工程；修复内容为 `{}` 的空工程导入失败，并兼容历史版本的更新检测顺序。详细说明见 `docs/releases/v2.5.0.md`。
+2.6.0 在保留 AD / KiCad 导出能力的基础上，新增 Cadence（OrCAD Capture + Allegro）目标，并修正多 unit 符号、多边形焊盘、圆形焊盘、符号文字布局和焊盘开窗。完整更新内容见 [v2.6.0 发布说明](../docs/releases/v2.6.0.md)。
 
-2.4.41、2.4.42 和 2.4.5 用户均可通过“设置 → 关于与支持 → 检查更新”升级至 2.5.0，启动后台检查也会提示新版。也可关闭旧程序后手动替换 `LCSC3D.exe`；用户配置继续保存在 `%LOCALAPPDATA%\LCSC3D\`。
+## Cadence 导出
+
+1. 在“导出到”中选择 **Cadence Allegro**，载入并勾选器件。
+2. 勾选“符号库 `.olb`”生成 Capture 符号库；勾选“封装 `.il`”生成 Allegro 封装脚本。
+3. 需要直接生成封装库时，同时勾选“直接出 `.dra/.psm/.pad`”。多边形焊盘所需的 `.ssm` 会一并输出。
+4. 在 Capture 中通过 `Place Part → Add Library` 加载 `.olb`；在 Allegro 中配置 `psmpath`、`padpath` 和 `devpath` 后使用封装库。STEP 模型通过 `Setup → Step Package Mapping` 手动关联。
+
+Cadence 三件套编译已在 **SPB 17.4 S039** 上实测；16.6、17.2、23.1 尚未验证。默认安装路径为 `C:\Cadence\SPB_17.4`，其他路径通过 `SPB_ROOT` / `CDSROOT` 指定。封装内过孔与 3D 自动关联暂未支持，八角焊盘按矩形导出并告警。命令行和故障排查见 [Cadence 快速上手](../docs/Cadence-快速上手.md)，完整边界见 [已知问题](../KNOWN-ISSUES.md)。
+
+可通过“设置 → 关于与支持 → 检查更新”升级，也可关闭旧程序后手动替换 `LCSC3D.exe`；用户配置继续保存在 `%LOCALAPPDATA%\LCSC3D\`。
 
 勾选“PDF 数据手册”可批量下载当前勾选器件的商城手册，也可仅选 PDF，不依赖 3D 模型或元件库。文件集中到本次输出目录的 `PDF/`，按 `C编号_型号.pdf` 命名，多份手册加序号。同名文件在完整下载并验证后覆盖；同批共享链接复用有界缓存。
 
@@ -32,7 +41,7 @@
 
 新导出的 AD SchLib 默认开启元件位号和 Comment 显示，两者分行放在符号上方，适用于嘉立创风格、AD 原生风格、独立库、合并库和追加的新元件。旧库中的既有元件不会被批量改写；需要更新的元件请重新导出。KiCad 符号的 Reference 和 Value 也默认显示，已对实际输出核验。
 
-Windows 10/11 x64 便携软件，用嘉立创商城 C 编号下载官方 STEP/OBJ 模型、导出原生 AD 或 KiCad 符号与封装库，提供模型、符号、封装和商品图片预览与自更新。运行文件固定为 `LCSC3D.exe`，源码包为 `LCSC3D.zip`，版本号单独显示。
+Windows 10/11 x64 便携软件，用嘉立创商城 C 编号下载官方 STEP/OBJ 模型、导出原生 AD、KiCad 或 Cadence 符号与封装库，提供模型、符号、封装和商品图片预览与自更新。运行文件固定为 `LCSC3D.exe`，源码包为 `LCSC3D.zip`，版本号单独显示。
 
 3D 预览读取官方 OBJ 网格，STEP 可独立下载。当前模型关联没有可用 STEP 时，程序会查询封装所关联的官方 3D 库，解析真实资源编号后尝试备用 STEP。单独下载的模型保留官方原始坐标和内容；关联到封装时，保留原始 STEP 的尺寸和内容，先按官方规则换算 XY 中心和最低 Z 基准，再应用 JSON 位置与角度。基准来自实际 STEP 资源配套 OBJ 的顶点扫描；不构建网格，不读取 STEP 几何，不进行表面比对或缩放。
 
@@ -194,7 +203,7 @@ For white text on teal buttons, set **Button text color → White**. **Choose te
 
 设置中的 **关于与支持** 页的 **赞助与支持** 栏：
 
-- **⭐点个Star⭐**：使用默认浏览器打开 [LCSC3D 仓库首页](https://github.com/Travelerrrrrr/LCSC3D)，可在 GitHub 上为项目点 Star。
+- **⭐点个Star⭐**：使用默认浏览器打开 [LCSC3D-Cadence 仓库首页](https://github.com/dzz-action/LCSC3D-Cadence)，可在 GitHub 上为项目点 Star。
 - **🍔赞助作者🍔**：在主界面展示支付宝和微信两张收款码，使用对应应用扫码即可。图片内置于程序，离线也能显示。自愿赞助，金额随意。
 
 这两个按钮无须保存设置即可使用。关闭收款码页后返回设置页，尚未保存的修改会保留。

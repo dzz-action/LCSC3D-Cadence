@@ -106,9 +106,11 @@ class GuiGarbageCollectionTests(unittest.TestCase):
     def test_collector_failure_is_diagnostic_and_later_collection_recovers(self):
         collector = self.collector()
         with patch('gc.get_count', return_value=(1000, 0, 0)), \
+                patch('gc.get_threshold', return_value=(100, 10, 10)), \
                 patch('gc.collect', side_effect=RuntimeError('injected failure')):
             collector.collect_if_needed()
-        with patch('gc.get_count', return_value=(1000, 0, 0)):
+        with patch('gc.get_count', return_value=(1000, 0, 0)), \
+                patch('gc.get_threshold', return_value=(100, 10, 10)):
             collector.collect_if_needed()
         rows = [json.loads(line) for path in self.folder.glob('LCSC3D/logs/*.log')
                 for line in path.read_text('utf-8').splitlines()]

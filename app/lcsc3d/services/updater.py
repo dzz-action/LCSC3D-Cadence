@@ -27,7 +27,7 @@ from lcsc3d.core.app_logging import (log_event, record_error, traced, current_co
                          configure_logging, network_target)
 from lcsc3d.core.app_paths import data_directory, updates_directory, replace_file
 
-REPOSITORY = 'Travelerrrrrr/LCSC3D'
+REPOSITORY = 'dzz-action/LCSC3D-Cadence'
 RELEASES_URL = f'https://github.com/{REPOSITORY}/releases/latest'
 LATEST_API = f'https://api.github.com/repos/{REPOSITORY}/releases/latest'
 STAGE_PREFIX = '.LCSC3D-update-'

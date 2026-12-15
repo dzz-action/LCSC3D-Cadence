@@ -42,42 +42,42 @@
 >
 > **现状与边界**
 >
-> - 已闭环：符号（折线 / 多边形 / 圆弧、空心本体、pin1 方位修正）、封装（padstack / 引脚 / 丝印 / Place Bound / 位号 / `axlCompileSymbol` 出 `.psm`）
-> - **一条 P0 未修**：异形（多边形）焊盘退化成矩形 → 带异形散热盘的功率器件不能用；圆形焊盘变方形已修（CI-001）
-> - 未支持：多 unit 符号、封装过孔、八角焊盘（按矩形导出）、3D 自动映射
-> - 完整台账（9 条，含根因所在文件与行号）：[`KNOWN-ISSUES.md`](KNOWN-ISSUES.md)
+> - 已闭环：符号（多 unit、折线 / 多边形 / 圆弧、空心本体、pin1 方位修正）、封装（padstack / 引脚 / 丝印 / Place Bound / 位号 / `axlCompileSymbol` 出 `.psm`）
+> - 已增强：多边形焊盘通过 shape symbol 保留轮廓，圆形焊盘形状已修正，并补齐阻焊/助焊开窗
+> - 未支持：封装过孔、八角焊盘（按矩形导出并告警）、3D 自动映射；其他 Cadence 版本尚未验证
+> - 完整台账（13 项，含修复状态、根因与验证记录）：[`KNOWN-ISSUES.md`](KNOWN-ISSUES.md)
 >
 > **与上游的关系**
 >
-> 基于 [Travelerrrrrr/LCSC3D](https://github.com/Travelerrrrrr/LCSC3D) **v2.5.1**，继承 **AGPL-3.0**（见 `LICENSE`、`NOTICE`）。改动是纯增量的：**新增 17 个文件、修改 3 个文件、删除 0 个**，AD / KiCad 代码路径一行未动，逐文件清单见 [`CHANGES.md`](CHANGES.md)。
+> 基于 [Travelerrrrrr/LCSC3D](https://github.com/Travelerrrrrr/LCSC3D) **v2.5.1**，继承 **AGPL-3.0**（见 `LICENSE`、`NOTICE`）。Cadence 功能接入新增 17 个文件、修改 3 个上游文件，AD / KiCad 导出代码路径未改；发行版本与仓库更新配置另行调整，逐文件清单见 [`CHANGES.md`](CHANGES.md)。
 >
 > 以下正文来自上游，对 AD / KiCad 目标仍然有效。
 
-# LCSC3D：3D 模型内嵌与 AD / KiCad 元件库导出
+# LCSC3D：3D 模型内嵌与 AD / KiCad / Cadence 元件库导出
 
-[![Release](docs/images/release-badge.svg)](https://github.com/Travelerrrrrr/LCSC3D/releases/latest)
-[![Windows build](https://github.com/Travelerrrrrr/LCSC3D/actions/workflows/windows.yml/badge.svg)](https://github.com/Travelerrrrrr/LCSC3D/actions/workflows/windows.yml)
-[![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6)](https://github.com/Travelerrrrrr/LCSC3D/releases/latest)
+[![Release](docs/images/release-badge.svg)](https://github.com/dzz-action/LCSC3D-Cadence/releases/latest)
+[![Windows build](https://github.com/dzz-action/LCSC3D-Cadence/actions/workflows/windows.yml/badge.svg)](https://github.com/dzz-action/LCSC3D-Cadence/actions/workflows/windows.yml)
+[![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078D6)](https://github.com/dzz-action/LCSC3D-Cadence/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
 [![赞助支持 LCSC3D](docs/images/sponsorship/button.svg)](docs/sponsorship.md)
 
-**从立创商城搜索、账号收藏、购物车、订单或 C 编号选择元件，批量生成 AD / KiCad 符号库，以及自带 3D 模型的封装库。也可独立下载官方 STEP / OBJ。**
+**从立创商城搜索、账号收藏、购物车、订单或 C 编号选择元件，批量生成 AD / KiCad 符号库及自带 3D 模型的封装库，也可生成 Cadence `.olb` 符号库与 Allegro 封装库。可独立下载官方 STEP / OBJ。**
 
-LCSC3D 是面向硬件开发、PCB 设计和结构配合的 Windows 便携工具。下载 `LCSC3D.exe` 即可运行，无须安装 Python；生成元件库也无须安装对应的 EDA 软件。
+LCSC3D 是面向硬件开发、PCB 设计和结构配合的 Windows 便携工具。下载 `LCSC3D.exe` 即可运行，无须安装 Python；AD / KiCad 元件库生成无须安装对应 EDA 软件，Cadence 符号与三件套编译需要本机安装 Cadence SPB。
 
 **默认开启封装关联 3D 模型。** AD PcbLib 与 KiCad 9/10 封装直接内嵌 STEP，模型随库文件保存，无需逐个手动关联；KiCad 8 提供外部模型兼容模式。保留 STEP 原始尺寸，并按官方位姿换算放置基准。
 
-**[下载 Windows 程序](https://github.com/Travelerrrrrr/LCSC3D/releases/latest/download/LCSC3D.exe)** · [完整源码包](https://github.com/Travelerrrrrr/LCSC3D/releases/latest/download/LCSC3D.zip) · [使用说明](app/README.md) · [问题反馈](https://github.com/Travelerrrrrr/LCSC3D/issues)
+**[下载 Windows 程序](https://github.com/dzz-action/LCSC3D-Cadence/releases/latest/download/LCSC3D.exe)** · [完整源码包](https://github.com/dzz-action/LCSC3D-Cadence/releases/latest/download/LCSC3D.zip) · [使用说明](app/README.md) · [问题反馈](https://github.com/dzz-action/LCSC3D-Cadence/issues)
 
 ![LCSC3D 工作台：Type-C 三维预览、默认开启封装关联 3D 模型、消息入口与下载进度](docs/images/2.4.0-release/main.png)
 
 ## 开始使用
 
-1. 从 [Releases](https://github.com/Travelerrrrrr/LCSC3D/releases/latest) 下载 `LCSC3D.exe`，在 Windows 10/11 x64 上运行。
+1. 从 [Releases](https://github.com/dzz-action/LCSC3D-Cadence/releases/latest) 下载 `LCSC3D.exe`，在 Windows 10/11 x64 上运行。
 2. 点击 **立创商城** 搜索元件，或登录后从 **我的收藏** 勾选并加入下载列表；也可输入 `C2040, C20197, C456013` 后点击 **载入列表**。
 3. 单击器件行查看预览，勾选需要导出的器件，选择保存目录。
-4. 在 **导出到** 中选择 **Altium Designer / KiCad**，勾选所需模型和元件库格式；需要汇总时启用 **Lib → 合并**，分别设置库名。
-5. 点击 **开始下载**，完成后点击 **打开器件目录**。在 AD 中打开 SchLib / PcbLib；在 KiCad 库管理器中添加符号库文件和封装库目录。
+4. 在 **导出到** 中选择 **Altium Designer / KiCad / Cadence Allegro**，勾选所需模型和元件库格式；AD / KiCad 需要汇总时启用 **Lib → 合并**，Cadence 可直接勾选生成 `.dra/.psm/.pad`。
+5. 点击 **开始下载**，完成后点击 **打开器件目录**。在 AD 中打开 SchLib / PcbLib；在 KiCad 库管理器中添加符号库文件和封装库目录；在 Capture 中加载 `.olb`，并配置 Allegro 的封装库路径。
 
 **再次合并以本次勾选为准。** AD 和 KiCad 的普通导出、合并会在生成成功后覆盖同名库；KiCad 会替换整个同名 `.pretty` 目录，移除旧成员。需要保留的元件须一并勾选。两种目标均可通过 **Lib → 追加** 保留已有库并增加元件，也可生成工程配套库，或在配置页直接将指定库加入工程。
 
@@ -259,7 +259,7 @@ flowchart LR
 开发环境为 Windows x64、Python 3.12。
 
 ```powershell
-git clone https://github.com/Travelerrrrrr/LCSC3D.git
+git clone https://github.com/dzz-action/LCSC3D-Cadence.git
 cd LCSC3D
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r app/requirements-test.txt
@@ -272,7 +272,7 @@ python -m venv .venv
 
 项目代码采用 [AGPL-3.0-or-later](LICENSE)，依赖声明见 [第三方声明](app/licenses/THIRD-PARTY.md)。符号、封装和模型来自 [嘉立创EDA / JLCEDA 官方库](https://lceda.cn/) 与 [EasyEDA 官方库](https://easyeda.com/)；软件许可证不替代元件数据自身的版权与使用条件。
 
-欢迎通过 [Issues](https://github.com/Travelerrrrrr/LCSC3D/issues) 反馈问题，附上 C 编号、LCSC3D 版本、AD / KiCad 版本、所选格式、错误提示与截图；如方便，请在 **设置 → 日志与诊断** 打包诊断日志一并上传。Issue 由 [@Travelerrrrrr-bot](https://github.com/Travelerrrrrr-bot) 协助跟进，会尽快回复补充信息请求和处理进展。也欢迎点 Star 或 [赞助支持](docs/sponsorship.md)。
+欢迎通过 [Issues](https://github.com/dzz-action/LCSC3D-Cadence/issues) 反馈问题，附上 C 编号、LCSC3D 版本、EDA 软件及版本、所选格式、错误提示与截图；如方便，请在 **设置 → 日志与诊断** 打包诊断日志一并上传。也欢迎点 Star 或 [赞助支持](docs/sponsorship.md)。
 
 ## 鸣谢
 

@@ -8,17 +8,13 @@
 """
 from __future__ import annotations
 
-import sys
 import zlib
-from pathlib import Path
 from typing import List
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from .ir import (  # noqa: E402
+from lcsc3d.eda.cadence.ir import (
     BodyEllipse, BodyPolyline, BodyRect, Component, Pad, PadShape, Point, Text,
 )
-from .naming import allegro_name  # noqa: E402
+from lcsc3d.eda.cadence.naming import allegro_name
 
 # Allegro pad 图形：IR 的 shape -> SKILL 的 figure 记号
 FIGURE = {

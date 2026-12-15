@@ -32,6 +32,10 @@ version 3（AGPL-3.0）发布。完整许可证文本见同目录 LICENSE。
     - 新增测试 tests/test_cadence_target.py、tests/check_cadence_compile.py、
       tests/check_cadence_gui.py
     - 新增文档 docs/Cadence适配器.md、docs/Cadence-快速上手.md
+    - v2.6.0 修改 services/updater.py、ui/settings_ui.py 与
+      scripts/prepare_release_notes.py，将下载、仓库入口和自动更新源指向本分支
+    - v2.6.0 在 core/translations_en.py 补齐 Cadence 界面的英文翻译
+    - v2.6.0 同步程序版本资源、发行工作流、使用说明和发布记录
 
   逐文件清单见 CHANGES.md；已知缺陷见 KNOWN-ISSUES.md。
   Altium Designer 与 KiCad 的导出代码路径未作修改。

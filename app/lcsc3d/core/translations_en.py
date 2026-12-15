@@ -1,6 +1,15 @@
 """English UI catalog. Keys remain the Simplified Chinese source messages."""
 
 ENGLISH = {
+    '符号库 .olb': 'Symbol library .olb',
+    '整批器件合成一个 Allegro 符号库 .olb；需要本机安装 Cadence SPB': 'Combine the batch into one Allegro .olb symbol library; requires a local Cadence SPB installation',
+    '封装 .il': 'Footprint .il',
+    '每个器件一个 Allegro SKILL 脚本，在 Allegro 里 load 后存成 .dra': 'Generate one Allegro SKILL script per part; load it in Allegro and save as .dra',
+    '直接出 .dra/.psm/.pad': 'Generate .dra/.psm/.pad directly',
+    '导出时调本机 Allegro 批处理，把封装脚本直接编译成可用的封装库文件；整批只启动一次 Allegro': 'Compile footprint scripts into usable libraries with local Allegro batch processing; start Allegro only once per batch',
+    'Cadence 库名': 'Cadence library name',
+    '符号库文件名，同时作为封装脚本所在文件夹名': 'Symbol library filename and the folder name for footprint scripts',
+    'Cadence：不支持合并、追加和 PCB 工程导入；勾“直接出 .dra/.psm/.pad”时会调本机 Allegro 批处理，整批只启动一次，产物落在 Lib 子目录。': 'Cadence does not support merge, append or PCB project import. Generating .dra/.psm/.pad uses local Allegro batch processing, starts Allegro once per batch, and writes outputs to the Lib subfolder.',
     '已有库可只选 .kicad_sym 或 .pretty，只追加对应格式。\n只指定 PCB 工程时，可分别设置 3D、符号库和封装库的导出目录及库名；同名库存在时继续追加。\n相同封装自动复用，同名不同封装加序号；可在设置的“备份”页管理自动备份和恢复。': 'Choose an existing .kicad_sym file, a .pretty folder, or both to append the corresponding formats.\nFor a project alone, configure separate 3D, symbol and footprint folders and library names. Existing libraries are appended.\nIdentical footprints are reused; different footprints with the same name receive a numeric suffix. Manage automatic backups and recovery in Settings → Backups.',
     'KiCad 文件 (*.{0})': 'KiCad files (*.{0})',
     ' 文件夹': ' folder',
