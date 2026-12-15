@@ -31,11 +31,12 @@ def _u(mm: float) -> int:
     return int(round(mm / XML_UNIT))
 
 
-# 位号/值离本体的距离（mm）。官方 LTC1442.olb 是"位号在上方 5.08 mm、值在下方 2.54 mm"。
-# 这里两个都用 2.54：原来写的是 y1 - 10 / y2 + 10，把单位当成 0.01 inch 了，实际是 10 mm，
-# 符号上方空出一大截（用户反馈"位号和器件名离符号太远"）。
-REF_GAP = 2.54
-VAL_GAP = 2.54
+# 位号/值离本体的距离（mm）。Capture 的属性文字是"以 locY 为文字顶边、向下排"：
+# 同一个数值，写在下方就是留空那么多，写在上方会被文字自身高度吃掉（实测：
+# 两者都设 2.54 时，位号几乎贴住顶边、器件名却离底边还有 2.5 mm）。
+# 所以上方要多给一个字高，下方直接给想要的留白。
+REF_GAP = 2.75
+VAL_GAP = 0.5
 
 # 引脚名占位估算：1.27 mm 字高下一个字符约 0.9 mm 宽
 CHAR_W = 0.9
@@ -43,11 +44,11 @@ NAME_CLEAR = 2.54
 
 
 def _names_too_tight(unit, x1: float, y1: float, x2: float, y2: float) -> bool:
-    """本体太小、引脚名挤不下时返回 True。
+    """本体太小、引脚名挤不下时返回 True（此时整块隐藏引脚名，见 _libpart）。
 
-    Capture 按 SymbolBBox 决定引脚名画在本体内侧还是外侧：BBox 只圈本体时名字画在里面
-    （普通方框符号正确），把引脚也圈进来时名字被挤到本体外。三角形运放这类小本体
-    （2.5 mm 见方放 5 个名字）在里面必然叠字，只能靠撑大 BBox 换到外面去。
+    Capture 把引脚名一律画在本体内侧，字号固定、XML 与 Edit Pins 都没有字号入口
+    （实测 17.4：改 OLB 的 DefaultFont height 后重编译，渲染毫无变化）。
+    所以几毫米见方的小本体里塞几个名字必然叠字，只能不显示名字。
     """
     w, h = x2 - x1, y2 - y1
     for p in unit.pins:
@@ -115,12 +116,14 @@ def _pin_outward(pin: Pin) -> Point:
 
 
 def _extent(units, include_pins: bool = False):
-    """算 SymbolBBox 所需的四边（mm）。
+    """算 SymbolBBox / 位号值定位所需的四边（mm）。
 
-    默认 False：只按本体图形算。Capture 用 SymbolBBox 判定引脚名/编号该摆在本体内侧
-    还是外侧——BBox 一旦被引脚台阶撑大，右侧引脚的名字会被画到本体外面（实测 17.4，
-    对照组 BOXEQ/BOXEXP 见 tests/README 里的排查记录）。官方 ShiftRegister.olb 的
-    SymbolBBox 也恰好等于本体矩形。
+    默认 False：只按本体图形算。BBox 归本体，位号与器件名才不会离本体一大截
+    （BBox 被引脚撑大时，器件名会跟着跑到引脚外面去，用户实测反馈过）。
+
+    注意：`include_pins=True` 只是把引脚端头圈进 BBox，**不会**让 Capture 把引脚名画到
+    本体外——`GCMP.olb`（BBox 只圈本体）与 `GCMP_P.olb`（BBox 圈到引脚外端）渲染完全一致，
+    这个假设已被实测证伪，见 KNOWN-ISSUES.md CI-011。
     """
     xs: List[float] = []
     ys: List[float] = []
@@ -223,12 +226,16 @@ def _libpart(pkg: ET.Element, comp: Component, unit, cell_name: str,
     _bare(view, suffix='.Normal')
 
     body = _extent([unit], include_pins=False)
-    # 小本体（三角形运放等）放不下引脚名时，把引脚一起圈进 BBox，让名字摆到本体外，
-    # 否则几个名字会叠在几毫米见方的本体里（用户反馈"运放的字体重叠在一起"）。
-    tight = _names_too_tight(unit, *body)
-    x1, y1, x2, y2 = _extent([unit], include_pins=bbox_pins or tight)
-    _display_prop(view, 'Part Reference', x1, y1 - REF_GAP)
-    _display_prop(view, 'Value', x1, y2 + VAL_GAP)
+    # 引脚名放不下就整体隐藏（策略 B，用户选定）：Capture 的引脚名一律画在本体内侧、
+    # 字号固定不可调，小本体（三角形运放 10×5 mm 塞 5 个名字）必然叠字；
+    # 撑大 SymbolBBox 也挪不到本体外（GCMP.olb / GCMP_P.olb 对照实测，渲染完全一致）。
+    names_fit = not _names_too_tight(unit, *body)
+    x1, y1, x2, y2 = _extent([unit], include_pins=bbox_pins)
+    # 位号/值一律贴着"本体"写，不跟 BBox 走：BBox 可能被引脚撑大，
+    # 拿它当基准会让器件名凭空离本体一大截（用户实测反馈"器件名离器件还有一些距离"）。
+    bx1, by1, _, by2 = body
+    _display_prop(view, 'Part Reference', bx1, by1 - REF_GAP)
+    _display_prop(view, 'Value', bx1, by2 + VAL_GAP)
 
     # 用户属性挂在第一个单元上即可（Capture 里它们是整个器件的属性，不是单元属性）。
     if carry_props:
@@ -253,7 +260,7 @@ def _libpart(pkg: ET.Element, comp: Component, unit, cell_name: str,
     has_names = any(p.name for p in unit.pins)
     _defn(view, 'IsPinNamesRotated', val=1)
     _defn(view, 'IsPinNamesVisible',
-          val=1 if (comp.symbol.pin_names_visible and has_names) else 0)
+          val=1 if (comp.symbol.pin_names_visible and has_names and names_fit) else 0)
     _defn(view, 'ContentsLibName', name='')
     _defn(view, 'ContentsViewName', name='')
     _defn(view, 'ContentsViewType', type=0)

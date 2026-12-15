@@ -129,12 +129,16 @@ AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条�
 - 新增回归 `test_polygon_pad_written_as_shape_symbol`、`test_polygon_same_bbox_different_outline_gets_distinct_names`；
   实机验收见 `KNOWN-ISSUES.md` CI-002
 
-**CI-011 位号/值离本体太远、小本体引脚名叠字（已修）**
+**CI-011 位号/值离本体太远、小本体引脚名叠字（已修，v0.2 第二轮）**
 
-- `writer_olb.py`：位号/值从 `y1 - 10` / `y2 + 10`（mm，等于空 10 mm）改成 `REF_GAP` / `VAL_GAP` = 2.54 mm
-- `writer_olb.py`：新增 `_names_too_tight()`，本体放不下最长引脚名时把引脚并入 `SymbolBBox`，
-  让 Capture 把名字画到本体外（三角形运放不再叠字）；方框符号 BBox 仍等于本体
-- 新增回归 `test_reference_and_value_hug_body`、`test_tight_body_pushes_pin_names_outside`、
+- `writer_olb.py`：位号/值从 `y1 - 10` / `y2 + 10`（mm，等于空 10 mm）改成 `REF_GAP` / `VAL_GAP` mm；
+  第二轮按用户实测反馈再调：`REF_GAP = 2.75`、`VAL_GAP = 0.5`，且**一律以本体范围定位**，
+  不再以 `SymbolBBox` 定位（BBox 被引脚撑大时器件名会凭空离本体一截）
+- `writer_olb.py`：`_names_too_tight()` 改为决定**引脚名是否显示**——放不下最长引脚名时写
+  `IsPinNamesVisible = 0`，整块隐藏引脚名（引脚号照旧），彻底避免三角形运放里 5 个名字叠字
+- 实测证伪并废弃的原方案：撑大 `SymbolBBox` 并不能把引脚名挪到本体外；改 OLB 的
+  `DefaultValues/DefaultFont` 字号无效；`Edit Pins` 没有字号入口。详见 `KNOWN-ISSUES.md` CI-011
+- 新增回归 `test_reference_and_value_hug_body`、`test_tight_body_hides_pin_names`、
   `test_big_body_keeps_bbox_on_body`
 
 ## 七、环境与版本要求

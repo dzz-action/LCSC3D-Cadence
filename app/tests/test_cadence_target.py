@@ -225,10 +225,11 @@ class CadenceTargetTest(unittest.TestCase):
         self.assertTrue(names[id(b)].startswith('smd_p100x100_'))
 
     def test_reference_and_value_hug_body(self):
-        """位号/值离本体 2.54 mm。
+        """位号/值贴本体写，且按 body 而不是 BBox 定位。
 
         原来写的是 `y1 - 10` / `y2 + 10`，本意是 10 个 XML 单位（0.01 inch），但那是 mm，
-        结果符号上方空出 10 mm（用户反馈"位号和器件名离符号太远"）。
+        结果符号上方空出 10 mm（用户反馈"位号和器件名离符号太远"）；后来又改成跟 BBox 走，
+        BBox 一旦被引脚撑大，器件名又离本体一截（用户实测"器件名还有一些距离"）。
         """
         from lcsc3d.eda.cadence import ir, writer_olb
         body = ir.BodyRect(-10.0, -5.0, 10.0, 5.0, fill=0)
@@ -241,13 +242,15 @@ class CadenceTargetTest(unittest.TestCase):
         props = {p.find('Defn').get('name'): int(p.find('Defn').get('locY'))
                  for p in libpart.find('NormalView').findall('SymbolDisplayProp')}
         unit = ir.XML_UNIT
-        self.assertAlmostEqual(props['Part Reference'] * unit, -5.0 - 2.54, delta=0.13)
-        self.assertAlmostEqual(props['Value'] * unit, 5.0 + 2.54, delta=0.13)
+        self.assertAlmostEqual(props['Part Reference'] * unit, -5.0 - writer_olb.REF_GAP,
+                               delta=0.13)
+        self.assertAlmostEqual(props['Value'] * unit, 5.0 + writer_olb.VAL_GAP, delta=0.13)
 
-    def test_tight_body_pushes_pin_names_outside(self):
-        """本体太小放不下引脚名时，SymbolBBox 撑到引脚外端（让 Capture 把名字画到本体外）。
+    def test_tight_body_hides_pin_names(self):
+        """本体太小放不下引脚名时，整块隐藏引脚名（Capture 无法把名字挪到本体外）。
 
-        三角形运放是典型：本体 5 mm 见方要塞 5 个名字，BBox 只圈本体就会叠字。
+        三角形运放是典型：本体 5 mm 见方要塞 5 个名字，Capture 又只会把名字画在
+        本体内侧（BBox 撑大也没用，GCMP/GCMP_P 对照实测），只能不显示。
         """
         from lcsc3d.eda.cadence import ir, writer_olb
         tri = ir.BodyPolyline(points=[ir.Point(-2.54, -2.54), ir.Point(2.54, 0.0),
@@ -263,25 +266,31 @@ class CadenceTargetTest(unittest.TestCase):
         ]
         comp = ir.Component(mpn='TRI', lcsc='C1', symbol=ir.Symbol(
             units=[ir.SymbolUnit(body=[tri], pins=pins)]), package_name='TRI')
-        tree = writer_olb.build_lib([comp], 'T')
-        bbox = next(tree.getroot().iter('SymbolBBox')).find('Defn')
+        root = writer_olb.build_lib([comp], 'T').getroot()
+        view = next(root.iter('NormalView'))
+        names = view.find('IsPinNamesVisible').find('Defn').get('val')
+        numbers = view.find('IsPinNumbersVisible').find('Defn').get('val')
+        self.assertEqual(names, '0')      # 名字挤不下 → 隐藏
+        self.assertEqual(numbers, '1')    # 引脚号照旧
+        bbox = view.find('SymbolBBox').find('Defn')
         unit = ir.XML_UNIT
-        self.assertAlmostEqual(int(bbox.get('x1')) * unit, -5.08, places=1)
-        self.assertAlmostEqual(int(bbox.get('x2')) * unit, 5.08, places=1)
+        self.assertAlmostEqual(int(bbox.get('x2')) * unit, 2.54, places=1)  # BBox 仍只圈本体
 
     def test_big_body_keeps_bbox_on_body(self):
-        """大本体（方框符号）不能把引脚圈进 BBox，否则引脚名会被画到本体外面。"""
+        """大本体（方框符号）：BBox 只圈本体，引脚名正常显示。"""
         from lcsc3d.eda.cadence import ir, writer_olb
         body = ir.BodyRect(-11.43, -13.97, 11.43, 13.97, fill=0)
         pins = [ir.Pin(number=str(i + 1), name='VISOOUT', x=-11.43, y=12.0 - i * 2.54,
                        length=2.54, orientation=ir.Orientation.LEFT) for i in range(10)]
         comp = ir.Component(mpn='BOX', lcsc='C1', symbol=ir.Symbol(
             units=[ir.SymbolUnit(body=[body], pins=pins)]), package_name='BOX')
-        tree = writer_olb.build_lib([comp], 'T')
-        bbox = next(tree.getroot().iter('SymbolBBox')).find('Defn')
+        root = writer_olb.build_lib([comp], 'T').getroot()
+        view = next(root.iter('NormalView'))
+        bbox = view.find('SymbolBBox').find('Defn')
         unit = ir.XML_UNIT
         self.assertAlmostEqual(int(bbox.get('x1')) * unit, -11.43, places=1)
         self.assertAlmostEqual(int(bbox.get('y2')) * unit, 13.97, places=1)
+        self.assertEqual(view.find('IsPinNamesVisible').find('Defn').get('val'), '1')
 
 
 if __name__ == '__main__':

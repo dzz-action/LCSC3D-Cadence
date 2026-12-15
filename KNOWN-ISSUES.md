@@ -20,7 +20,7 @@
 | CI-009 | P2 | Capture → 网表 → Allegro 导入的端到端流程未跑通验证 | 全链路 | 待验证 |
 | CI-010 | P1 | 只在 Cadence SPB 17.4 S039 上验证过，其它版本未测 | 全部 | 已知边界 |
 | CI-011 | P2 | 位号/器件名离本体 10 mm；小本体符号（三角形运放）引脚名互相叠字 | 符号侧观感 | 已修复（v0.2） |
-| CI-012 | P2 | 大符号（FPGA 单 unit 155×150 mm）在 Capture 里默认缩放下只看得到一部分 | 符号侧观感 | 待确认 |
+| CI-012 | P3 | 大符号（FPGA 单 unit 155×150 mm）超出符号编辑器显示窗口，缩到 21% 也看不全 | 符号侧观感 | 已定性（编辑器限制，不改） |
 
 ---
 
@@ -210,27 +210,42 @@ Cadence 侧 STEP 不是按文件名自动匹配，而是“映射记录挂在 sy
 1. `writer_olb._libpart()` 写的是 `_display_prop(view, 'Part Reference', x1, y1 - 10)`，
    注释里以为 10 是 XML 单位（0.01 inch ≈ 0.254 mm），但 `_display_prop` 收的是 **mm**，
    等于上方空出 10 mm。官方 `LTC1442.olb` 的实际取值是位号上方 5.08 mm、值下方 2.54 mm。
-2. Capture 把引脚名画在本体内侧还是外侧，取决于 `SymbolBBox` 是否把引脚圈进来；BBox 只圈本体时
-   名字画在里面。三角形运放本体太小，名字一律叠在一起。
+2. 起初以为「Capture 按 `SymbolBBox` 决定引脚名画在本体里还是本体外」，**这条已被实测证伪**：
+   同一份三角形运放做成 `GCMP.olb`（BBox 只圈本体）与 `GCMP_P.olb`（BBox 撑到引脚外端），
+   在 Capture 里渲染完全一致，名字都画在本体内侧。又试了改 OLB 的 `DefaultValues/DefaultFont`
+   （index 17–23 的 height 8 → 5）重编译，字号毫无变化；`Edit Pins` 对话框也只有
+   Pin Name / Number / Ignore / Order / Group / Shape / Type / Visible，**没有字号入口**。
+   结论：Capture 的引脚名字号固定、位置固定在本体内侧，XML 侧没有任何旋钮。
 
-**修法**：
+**修法（策略 B，用户 2026-12-15 选定）**：
 
-- 位号/值改成 `REF_GAP = VAL_GAP = 2.54` mm，紧贴本体的上/下边。
-- 新增 `_names_too_tight()`：按“1.27 mm 字高、单字符约 0.9 mm 宽”估算，任一侧放不下最长引脚名时，
-  把该单元的 BBox 撑到引脚外端，Capture 就把名字摆到本体外，不再叠字；普通方框符号不受影响
-  （BBox 仍等于本体矩形）。
+- 位号/值贴本体写：`REF_GAP = 2.75`、`VAL_GAP = 0.5` mm，并以 **本体范围**（`include_pins=False`）
+  为基准，不再跟 `SymbolBBox` 走——BBox 一旦被引脚撑大，器件名就会凭空离本体一截。
+- 新增 `_names_too_tight()`：按「1.27 mm 字高、单字符约 0.9 mm 宽」估算，任一侧放不下最长引脚名时
+  该 LibPart 写 `IsPinNamesVisible = 0`，**整块隐藏引脚名**（引脚号照旧显示），避免几毫米见方的
+  本体里塞 5 个名字必然叠字。引脚名数据仍完整保存在 Pin 里，网络表与 DRC 不受影响，
+  需要时在 Capture 的 `Pin Name Visible` 勾回来即可。
 
-**回归**：`test_reference_and_value_hug_body`、`test_tight_body_pushes_pin_names_outside`、
+**回归**：`test_reference_and_value_hug_body`、`test_tight_body_hides_pin_names`、
 `test_big_body_keeps_bbox_on_body`。
 
-## CI-012 超大符号在 Capture 里显示不全（待确认）
+## CI-012 超大符号在 Capture 符号编辑器里显示不全（已定性：编辑器窗口上限，非文件问题）
 
 FPGA 这类器件（`PGL25G-6IMBG324`，单 unit 58+58 脚、100 mil 间距）本体本身就是 **155 × 150 mm**，
 这是立创原图的真实尺寸，不是导出放错比例：58 个引脚 × 2.54 mm ≈ 147 mm，与实测 BBox 吻合。
-在 Capture 里按默认缩放只能看到一部分，`View → Zoom → Fit` 才能看全。
 
-待确认的是：用户说的“只显示右侧大部分”是否就是没缩放——若 `Zoom Fit` 后仍缺内容，则是 BBox 或
-页面尺寸的真问题，需要再抓一次 `SymbolBBox` 与图形范围做比对。
+实测（`GCMP_F.olb` 的 `BIG116_CHK`，与真实 FPGA 同尺寸同脚距）：
+
+- 67% 缩放时只画到约 132 × 100 mm 就截断，21%（缩放下限）时截断位置按世界坐标折算基本不变；
+- 图形被固定在画布左上角，缩放不改变这个锚点，也**没有滚动条**可以移到右下；
+- 同一张图里的 `BOX20_CHK`（22.86 × 27.94 mm）、`TRI40_CHK`（10 × 5 mm）显示完好。
+
+即：17.4 的 hybrid 符号编辑器（`orPrmSymbolEditor.html`，按 tile 渲染，`Tile_0_0`）只有一个
+固定大小的显示窗口，符号超过约 5 × 4 英寸就看不下，与 `.olb` 内容无关。引脚导入是正常的
+（用户已在原理图里核对过）。
+
+绕开方式：原理图页可以平移缩放，放进去能看全；若要在符号编辑器里也看得舒服，只能把这种
+超大 unit 拆成多个 section / unit（Cadence 处理上百脚器件的常规做法），当前不做。
 
 **补版本需要做的事**：找一个目标版本的安装，跑 `tests/check_cadence_compile.py` 与
 `tests/test_cadence_target.py`，把差异记回本文件。
