@@ -2521,6 +2521,7 @@ def main():
     parser.add_argument('--self-test-export', metavar='FOLDER', help=argparse.SUPPRESS)
     parser.add_argument('--self-test-resources', metavar='FOLDER', help=argparse.SUPPRESS)
     parser.add_argument('--self-test-kicad', metavar='FOLDER', help=argparse.SUPPRESS)
+    parser.add_argument('--self-test-cadence', metavar='FOLDER', help=argparse.SUPPRESS)
     parser.add_argument('--self-test-models', metavar='FOLDER', help=argparse.SUPPRESS)
     parser.add_argument('--self-test-progress', metavar='FOLDER', help=argparse.SUPPRESS)
     parser.add_argument('--self-test-pdf', metavar='FOLDER', help=argparse.SUPPRESS)
@@ -2557,7 +2558,7 @@ def main():
     logging.getLogger().setLevel(logging.ERROR)
     test_destination = next((value for value in (args.self_test, args.self_test_ad, args.self_test_favorites,
                                                   args.self_test_store_live, args.self_test_catalog_live, args.self_test_settings, args.self_test_backups,
-                                                  args.self_test_export, args.self_test_resources, args.self_test_kicad, args.self_test_models,
+                                                  args.self_test_export, args.self_test_resources, args.self_test_kicad, args.self_test_cadence, args.self_test_models,
                                                   args.capture_docs, args.self_test_material, args.self_test_progress, args.self_test_pdf, args.self_test_commerce) if value), None)
     configure_logging('DEBUG' if test_destination else initial_log_level(SETTINGS_PATH), version=VERSION,
                       directory=Path(test_destination) / 'logs' if test_destination else None)
@@ -2613,6 +2614,10 @@ def main():
     if args.self_test_kicad:
         from lcsc3d.selftests.kicad_selftest import start
         start(window, args.self_test_kicad)
+        return app.exec()
+    if args.self_test_cadence:
+        from lcsc3d.selftests.cadence_selftest import start
+        start(window, args.self_test_cadence)
         return app.exec()
     if args.self_test_models:
         from lcsc3d.selftests.model_selftest import start

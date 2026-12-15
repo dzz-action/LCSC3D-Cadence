@@ -35,6 +35,8 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from lcsc3d.services.output_transaction import output_change
+
 DEFAULT_SPB = Path(r'C:\Cadence\SPB_17.4')
 TEMPLATE_NAME = '_pkg_template.dra'
 SHAPE_TEMPLATE_NAME = '_shape_template.dra'
@@ -261,6 +263,14 @@ def _run_batch(exe, work, timeout, root, expect_done, check=None):
     return done, text, out
 
 
+def _copy_output(source, target):
+    """Track every generated library file so cancellation restores the previous library."""
+    target = Path(target)
+    with output_change(target):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+
+
 def convert_batch(items, out_dir, allegro=None, template=None, root=None,
                   timeout=600, keep=None, check=None):
     """多个封装共用一个 Allegro 进程（启动一次，约 17 秒），逐件构建。
@@ -274,7 +284,6 @@ def convert_batch(items, out_dir, allegro=None, template=None, root=None,
     exe = allegro_exe(allegro, root_path)
     template_src = template_path(template)
     out_dir = Path(out_dir).expanduser()
-    out_dir.mkdir(parents=True, exist_ok=True)
 
     work = Path(keep) if keep else Path(tempfile.mkdtemp(prefix='lcsc3d-allegro-'))
     work.mkdir(parents=True, exist_ok=True)
@@ -306,9 +315,9 @@ def convert_batch(items, out_dir, allegro=None, template=None, root=None,
             if dra and psm and part_ok:
                 result.ok = True
                 result.dra = out_dir / dra.name
-                shutil.copyfile(dra, result.dra)
+                _copy_output(dra, result.dra)
                 result.psm = out_dir / psm.name
-                shutil.copyfile(psm, result.psm)
+                _copy_output(psm, result.psm)
                 result.message = 'DRC 干净' if drc_clean else 'DRC 有报错，封装已生成但需人工看一眼'
             else:
                 bits = []
@@ -324,14 +333,14 @@ def convert_batch(items, out_dir, allegro=None, template=None, root=None,
             results.append(result)
         for pad in pads:
             target = out_dir / pad.name
-            shutil.copyfile(pad, target)
+            _copy_output(pad, target)
             for result in results:
                 result.pads.append(target)
         # shape symbol 是库级资产（名字 fig_<padstack>），跟着引脚一起给到库里
         figures = sorted(work.glob('*.ssm'))
         for ssm in figures:
             target = out_dir / ssm.name
-            shutil.copyfile(ssm, target)
+            _copy_output(ssm, target)
             for result in results:
                 if target not in result.figures:
                     result.figures.append(target)

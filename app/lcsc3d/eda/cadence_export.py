@@ -55,6 +55,13 @@ def export_batch(results, entries, options, check=lambda: None, on_progress=None
             if artifact.format not in result.completed_formats:
                 result.completed_formats.append(artifact.format)
             result.folder = str(path.parent)
+
+    if getattr(options, 'cadence_compile_footprints', False):
+        _compile_footprints(options, root, written, results, errors, check)
+
+    # Compilation errors are added by _compile_footprints; publish every error only
+    # after that stage so the UI never reports a false success for a checked option.
+    for part, result in ((r.part, r) for r in results):
         for (error_part, fmt), message in errors.items():
             if error_part != part:
                 continue
@@ -66,9 +73,6 @@ def export_batch(results, entries, options, check=lambda: None, on_progress=None
             done = [fmt for fmt in requested.get(part, ()) if fmt in result.completed_formats]
             if done:
                 result.message = '；'.join(filter(None, (result.message, '已导出 ' + '、'.join(done))))
-
-    if getattr(options, 'cadence_compile_footprints', False):
-        _compile_footprints(options, root, written, results, errors, check)
     return results
 
 
@@ -86,6 +90,8 @@ def _compile_footprints(options, root, written, results, errors, check):
         return
 
     out_dir = root / options.cadence_library_name
+    log_event('INFO', 'download.cadence_compile_started', footprints=len(items),
+              library=options.cadence_library_name)
     check()
     try:
         compiled = allegro_batch.convert_many(

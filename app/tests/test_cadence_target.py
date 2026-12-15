@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -300,6 +301,56 @@ class CadenceTargetTest(unittest.TestCase):
         # BBox 只圈本体（±2.54 mm），圈到引脚会让右侧引脚名跑到本体外
         self.assertAlmostEqual(int(bbox.get('x1')) * unit, -2.54, places=1)
         self.assertAlmostEqual(int(bbox.get('x2')) * unit, 2.54, places=1)
+
+    def test_compile_failure_is_visible_in_result(self):
+        """A checked compile option must never silently stop after writing only .il."""
+        from lcsc3d.eda.cadence.allegro_batch import FootprintResult
+        from lcsc3d.eda.cadence_export import export_batch
+        from lcsc3d.services.backend import Options, Result
+
+        component = load('C8734')
+        with tempfile.TemporaryDirectory() as folder:
+            options = Options(Path(folder), ('CADENCE_FOOTPRINT',), export_target='cadence',
+                              cadence_compile_footprints=True, bind_3d_models=False)
+            result = Result('C8734', '等待合并', pending_formats=['CADENCE_FOOTPRINT'])
+            def fail_compile(items, *args, **kwargs):
+                return [FootprintResult(name=name, ok=False, message='缺少封装模板')
+                        for name, _text in items]
+            with patch('lcsc3d.eda.cadence.allegro_batch.convert_many', side_effect=fail_compile):
+                export_batch([result], {'C8734': (component, None, {})}, options)
+            self.assertTrue(any(file.endswith('.il') for file in result.files))
+            self.assertEqual(result.export_errors,
+                             ['CADENCE_FOOTPRINT：封装编译失败：缺少封装模板'])
+            self.assertIn('缺少封装模板', result.message)
+
+    def test_compiled_files_are_restored_by_output_transaction(self):
+        from lcsc3d.core.app_logging import close_logging
+        from lcsc3d.eda.cadence.allegro_batch import _copy_output
+        from lcsc3d.services.output_transaction import OutputTransaction
+
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {'LOCALAPPDATA': folder}):
+            self.addCleanup(close_logging)
+            root = Path(folder)
+            source = root / 'source.dra'
+            source.write_bytes(b'new-compiled-content')
+            existing = root / 'library' / 'existing.dra'
+            existing.parent.mkdir()
+            existing.write_bytes(b'original-library')
+            created = root / 'library' / 'created.pad'
+            with OutputTransaction() as transaction:
+                _copy_output(source, existing)
+                _copy_output(source, created)
+                self.assertEqual(existing.read_bytes(), b'new-compiled-content')
+                self.assertEqual(transaction.rollback(), [])
+            self.assertEqual(existing.read_bytes(), b'original-library')
+            self.assertFalse(created.exists())
+
+    def test_cadence_templates_are_declared_for_frozen_build(self):
+        app = Path(__file__).resolve().parents[1]
+        for name in ('_pkg_template.dra', '_shape_template.dra'):
+            self.assertTrue((app / 'lcsc3d/eda/cadence/templates' / name).is_file(), name)
+        spec = (app / 'LCSC3D.spec').read_text(encoding='utf-8')
+        self.assertIn("lcsc3d/eda/cadence/templates'), 'lcsc3d/eda/cadence/templates'", spec)
 
     def test_big_body_keeps_bbox_on_body(self):
         """大本体（方框符号）：BBox 只圈本体。

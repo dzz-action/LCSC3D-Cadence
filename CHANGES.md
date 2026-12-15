@@ -158,6 +158,15 @@ AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条�
   板厂照此做会把焊盘盖住
 - 验证：同组焊盘带/不带 mask 行各跑一次批处理，`.pad` 体积差 28 字节（2 条层记录），日志无告警
 
+**CI-014 v2.6.0 早期 EXE 直接编译不生效（已修，v2.6.0 替换构建）**
+
+- `LCSC3D.spec` 补齐 `_pkg_template.dra` 与 `_shape_template.dra`，修复 EXE 找不到 Allegro 模板；
+  `verify_bundle.py` 同步校验这些资源，防止再次漏包
+- `cadence_export.py` 改为编译阶段结束后统一回填错误，失败原因现在显示在器件结果中，不再静默成功
+- `allegro_batch.py` 的 `.dra/.psm/.pad/.ssm` 复制纳入 `output_change` 事务，取消时恢复原文件、清理新增文件
+- 新增 `LCSC3D.exe --self-test-cadence <目录>` 离线全链路验收，真实覆盖普通封装与多边形焊盘；
+  增加失败回显、资源声明和回滚回归测试
+
 ## 七、环境与版本要求
 
 | 依赖 | 要求 | 说明 |

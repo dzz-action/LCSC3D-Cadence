@@ -1,6 +1,8 @@
 # LCSC3D 2.6.0 使用说明
 
-2.6.0 在保留 AD / KiCad 导出能力的基础上，新增 Cadence（OrCAD Capture + Allegro）目标，并修正多 unit 符号、多边形焊盘、圆形焊盘、符号文字布局和焊盘开窗。完整更新内容见 [v2.6.0 发布说明](../docs/releases/v2.6.0.md)。
+当前 2.6.0 修复构建已解决早期便携程序中“直接出 `.dra/.psm/.pad`”不生效的问题：补齐 Allegro 模板资源、显示编译失败原因，并将编译产物纳入取消和原文件恢复保护。完整更新内容见 [v2.6.0 发布说明](../docs/releases/v2.6.0.md)。
+
+2.6.0 在保留 AD / KiCad 导出能力的基础上，新增 Cadence（OrCAD Capture + Allegro）目标，并修正多 unit 符号、多边形焊盘、圆形焊盘、符号文字布局和焊盘开窗。
 
 ## Cadence 导出
 

@@ -27,6 +27,7 @@ def verify(executable, source_zip=None):
     entries = {name.replace('\\', '/'): name for name in archive.toc}
     sources = [root / 'app' / name for name in ('viewer.html', 'vector_viewer.html')]
     sources += [p for folder in ('assets', 'licenses') for p in (root / 'app' / folder).rglob('*') if p.is_file()]
+    sources += [p for p in (root / 'app/lcsc3d/eda/cadence/templates').rglob('*') if p.is_file()]
     for source in sources:
         name = source.relative_to(root / 'app').as_posix()
         assert archive.extract(entries[name]) == source.read_bytes(), name
