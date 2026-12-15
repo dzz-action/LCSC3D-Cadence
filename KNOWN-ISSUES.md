@@ -9,7 +9,7 @@
 
 | 编号 | 严重度 | 问题 | 影响面 | 状态 |
 | --- | --- | --- | --- | --- |
-| CI-001 | P0 | 圆形焊盘被导出成方形焊盘（BGA/圆盘） | 封装侧全覆盖，BGA 类器件基本不可用 | 已定位待复现 |
+| CI-001 | P0 | 圆形焊盘被导出成方形焊盘（BGA/圆盘） | 封装侧全覆盖，BGA 类器件基本不可用 | 已修复（待真机复核） |
 | CI-002 | P0 | 异形焊盘（多边形焊盘、带凸耳的散热盘）退化为矩形 | 封装侧，带异形 PAD 的器件 | 已定位待复现 |
 | CI-003 | P1 | 八角焊盘按矩形导出 | 封装侧 | 已接受（有告警） |
 | CI-004 | P1 | 封装内的过孔（Via）不导出 | 封装侧 | 待修 |
@@ -42,8 +42,32 @@ AD 目标导出同一个器件形状正确，只有 Cadence 目标错。
    会报 `(SPMHA1-102) Illegal figure size`（17.4 实测），所以等宽高一律走 `SQUARE`。
    修的时候不能简单回退这条约束，必须在 `mapping` 阶段先把“圆”判定出来。
 
-**修复方案**：在 `mapping.py` 里把 `ellipse` / `oval` 且 `|w - h| < 1e-6` 的焊盘归一为 `PadShape.ROUND`，
-`writer_skill.py` 现有的 `ROUND -> CIRCLE` 分支即可正确出圆形 padstack（`ir.py:165` 的 `'c'` 命名码也已就绪）。
+**修复（已完成，两层都有问题）**：
+
+1. `mapping.py`：`ellipse` / `oval` 且 `|w - h| < 1e-6` 时归一为 `PadShape.ROUND`，
+   `writer_skill.py` 的 `ROUND -> CIRCLE` 分支即可出圆形 padstack。
+2. `writer_skill.py`：**`CIRCLE` 的 `figureSize` 必须宽高都写**。原实现写 `0.5:0.0000`（依官方文档
+   “圆只需给直径、另一个可为 0”），17.4 实测直接拒绝：
+
+   ```
+   *WARNING* (axlDBCreatePadStack): Figure CIRCLE and size (5000 0)
+   ```
+
+   `axlDBCreatePadStack` 返回 nil、`.pad` 不落盘、引脚引用不到 padstack —— 表现比“变方”更糟，是整个焊盘消失。
+   探针实测：`0.5:0` 失败、`0:0.5` 失败、**`0.5:0.5` 成功**。现已改为写双值。
+3. 顺带加了失败可见性：`axlDBCreatePadStack` 返回 nil 时 journal 里打 `WARN: padstack ... failed`，
+   不再静默“成功”。
+
+**验收证据**（合成封装 `CHK-RND`，0.5 mm 圆盘 + 0.5×0.3 椭圆，走 `allegro_batch.convert_one`）：
+
+```
+files: CHK-RND.dra, chk-rnd.psm, smd_c50x50.pad, smd_e50x30.pad
+smd_c50x50.pad  → CIRCLE: True   RECTANGLE: False
+smd_e50x30.pad  → CIRCLE: False  RECTANGLE: True
+```
+
+新增回归 `test_round_pad_normalised_from_ellipse`（锁住 IR 归一化 + `?figureSize 0.5000:0.5000`）。
+真实 BGA 器件还需你自己再导一次确认。
 
 **复现**：取任一 BGA 器件（圆形焊盘阵列）导出 `封装 .il` / `.dra`，在 Allegro 里看 pad 形状，或直接看 `.il` 里
 `?figure 'SQUARE` 的条目。

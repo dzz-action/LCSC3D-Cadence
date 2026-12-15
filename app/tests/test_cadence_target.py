@@ -118,6 +118,35 @@ class CadenceTargetTest(unittest.TestCase):
         self.assertEqual(allegro_batch.kill_orphan_algipc(keep=existing), 0)
         self.assertEqual(allegro_batch.kill_orphan_algipc(pids=set()), 0)
 
+    def test_round_pad_normalised_from_ellipse(self):
+        # CI-001：EasyEDA 用 ellipse/oval 且宽高相等表示“圆”，本身没有 round 类型。
+        # 未归一化时 writer_skill 的“宽高相等 → SQUARE”分支会把圆焊盘画成方块，
+        # BGA 这类圆形焊盘阵列会整体变方。这里锁住“圆要出 CIRCLE、椭圆保持矩形”。
+        import types
+        from lcsc3d.eda import eda_ir
+        from lcsc3d.eda.cadence import ir, writer_skill
+        round_pad = eda_ir.Pad(number='1', shape='ellipse',
+                               size=eda_ir.Point(x=0.5, y=0.5),
+                               copper_center=eda_ir.Point(x=0.0, y=0.0))
+        oval_pad = eda_ir.Pad(number='2', shape='ellipse',
+                              size=eda_ir.Point(x=0.5, y=0.3),
+                              copper_center=eda_ir.Point(x=1.0, y=0.0))
+        source = eda_ir.Footprint(name='CHK-2', items=(round_pad, oval_pad))
+        stub = types.SimpleNamespace(mpn='CHK', part='CHK',
+                                     footprint_name='CHK-2', footprint=source)
+        footprint = mapping.footprint(stub, [])
+        self.assertEqual([p.shape for p in footprint.pads],
+                         [ir.PadShape.ROUND, ir.PadShape.ELLIPSE])
+        text = writer_skill.generate_il(types.SimpleNamespace(mpn='CHK', part='CHK',
+                                                             lcsc='C000000',
+                                                             footprint=footprint))
+        self.assertIn("?figure 'CIRCLE", text)
+        # CIRCLE 的 figureSize 必须宽高都写；写 "0.5:0.0000" 会被 17.4 拒绝
+        # （*WARNING* Figure CIRCLE and size (5000 0)），.pad 不落盘。
+        self.assertIn('?figureSize 0.5000:0.5000', text)
+        self.assertNotIn("?figure 'SQUARE", text)
+        self.assertIn('?figure \'RECTANGLE', text)
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

@@ -79,7 +79,18 @@ AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条�
 9. 模板 `.dra` 必须复制到工作目录再用，直接用被 GUI 占用的 `.dra` 会 `Failed to open design since it is locked`
 10. Capture 的 `Place Part → Add Library` 按钮是自绘控件，无法用 UI 自动化点；`axlDBCreateSymbol` 只接受 refdes，无法凭空建件
 
-## 六、环境与版本要求
+## 六、修复记录
+
+**CI-001 圆形焊盘被导出成方形（已修）**
+
+- `mapping.py`：`ellipse` / `oval` 且宽高相等时归一为 `ROUND`（EasyEDA 没有 round 类型，用等宽高的椭圆表达“圆”）
+- `writer_skill.py`：`CIRCLE` 的 `figureSize` 改为宽高都写。依官方文档把另一维写 0（`0.5:0.0000`）
+  会被 17.4 拒绝：`*WARNING* (axlDBCreatePadStack): Figure CIRCLE and size (5000 0)`，
+  `axlDBCreatePadStack` 返回 nil、`.pad` 不落盘、引脚引用不到 padstack，表现是整个焊盘消失
+- `writer_skill.py`：`axlDBCreatePadStack` 返回 nil 时打 `WARN: padstack ... failed`，不再静默当成功
+- 新增回归 `test_round_pad_normalised_from_ellipse`；实机验收见 `KNOWN-ISSUES.md` CI-001
+
+## 七、环境与版本要求
 
 | 依赖 | 要求 | 说明 |
 | --- | --- | --- |
@@ -101,7 +112,7 @@ AD / KiCad 两条导出路径的代码未改动，Cadence 是并列的第三条�
 - 封装：`<SPB>\tools\bin\allegro.exe -nograph -s <script.scr>`，脚本里 `skill load` 一次生成 `.dra` / `.psm` / `.pad`
 - 3D：Allegro 的 `Setup → Step Package Mapping`（手工，见 KNOWN-ISSUES CI-006）
 
-## 七、未包含在仓库里的东西
+## 八、未包含在仓库里的东西
 
 - 生成的库文件与中间产物（`out/`、`_chk*/`）
 - 本地 Python 环境（`.venv/`）

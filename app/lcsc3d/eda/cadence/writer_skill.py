@@ -45,7 +45,10 @@ def _pad_frame(pad: Pad) -> str:
     w, h = pad.w, pad.h
     square = abs(w - h) < 1e-9
     if pad.shape == PadShape.ROUND:
-        figure, size = 'CIRCLE', f'{w:.4f}:0.0000'
+        # CIRCLE 的 figureSize 必须宽高都写。官方文档说“圆只需给直径、另一个写 0”，
+        # 但 17.4 实测 (5000 0) / (0 5000) 都被拒：*WARNING* Figure CIRCLE and size (5000 0)，
+        # axlDBCreatePadStack 返回 nil，.pad 压根不落盘，引脚随之引用不到 padstack。
+        figure, size = 'CIRCLE', f'{w:.4f}:{w:.4f}'
     elif square:
         figure, size = 'SQUARE', f'{w:.4f}:{h:.4f}'
     else:
@@ -60,12 +63,14 @@ def _pad_frame(pad: Pad) -> str:
         f'        (make_axlPadStackPad ?layer "{ly}" ?type \'REGULAR ?figure \'{figure} '
         f'?figureSize {size})' for ly in layers)
     return f'''  ;; padstack {_padstack_name(pad)}  ({pad.shape.value} {w} x {h} mm)
-  (axlDBCreatePadStack "{_padstack_name(pad)}" {drill}
+  (if (null (axlDBCreatePadStack "{_padstack_name(pad)}" {drill}
      (list
 {pads}
-     ) t)
-  (axlPadstackToDisk "{_padstack_name(pad)}")
-  (axlMsgPut "  padstack {_padstack_name(pad)} ok")'''
+     ) t))
+     (axlMsgPut "  WARN: padstack {_padstack_name(pad)} failed")
+     (progn
+       (axlPadstackToDisk "{_padstack_name(pad)}")
+       (axlMsgPut "  padstack {_padstack_name(pad)} ok")))'''
 
 
 def _pin_frame(pad: Pad, idx: int) -> str:

@@ -173,6 +173,8 @@ def footprint(component, warnings):
     pads, silk = [], []
     for item in source.items:
         if isinstance(item, Pad):
+            width = float(item.size.x) if item.size.x else float(item.size.y)
+            height = float(item.size.y) if item.size.y else float(item.size.x)
             shape = PAD_SHAPES.get(item.shape)
             if shape is None:
                 if item.shape == 'octagon':
@@ -181,6 +183,11 @@ def footprint(component, warnings):
                 else:
                     warnings.append('焊盘形状 %s 未导出' % item.shape)
                     continue
+            # 圆形焊盘：EasyEDA 用 ellipse / oval 且宽高相等来表达“圆”，本身没有 round 类型。
+            # 必须在这里归一成 ROUND，否则 writer_skill 的“宽高相等 → SQUARE”分支会把它画成方块
+            # （BGA 这类圆形焊盘阵列的封装会整体变方，见 KNOWN-ISSUES CI-001）。
+            if shape in (PadShape.ELLIPSE, PadShape.OBLONG) and abs(width - height) < 1e-6:
+                shape = PadShape.ROUND
             if item.layer not in ('top_copper', 'multi'):
                 warnings.append('非顶层焊盘未导出（%s）' % item.layer)
                 continue
@@ -188,8 +195,6 @@ def footprint(component, warnings):
             if shape is PadShape.POLYGON and not points:
                 warnings.append('多边形焊盘缺少轮廓，未导出')
                 continue
-            width = float(item.size.x) if item.size.x else float(item.size.y)
-            height = float(item.size.y) if item.size.y else float(item.size.x)
             pads.append(CadencePad(
                 number=str(item.number) or '0', shape=shape,
                 w=width, h=height,
